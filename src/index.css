@@ -5595,6 +5595,13 @@ h3,
     padding-right: 40px;
   }
 
+  /* iOS hace zoom automático si la fuente del campo es < 16px */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
   .form-group .btn-icon {
     min-height: 50px;
     min-width: 50px;
@@ -5698,11 +5705,22 @@ h3,
     -webkit-overflow-scrolling: touch;
   }
 
-  .table th,
+  .table th {
+    padding: 8px 6px;
+    font-size: 10.5px;
+    letter-spacing: 0.3px;
+    white-space: normal;
+  }
+
   .table td {
-    padding: 12px 14px;
-    font-size: 14px;
-    white-space: nowrap;
+    padding: 8px 6px;
+    font-size: 12.5px;
+    white-space: normal;
+  }
+
+  .table .btn-sm {
+    padding: 5px 8px;
+    font-size: 11.5px;
   }
 
   .table.tabla-actividades {
@@ -5762,6 +5780,20 @@ h3,
 
   .modal-body {
     padding: 16px 18px;
+  }
+
+  .modal-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 14px 16px;
+  }
+
+  .modal-footer>.btn {
+    flex: 1 1 140px;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+    min-height: 44px;
   }
 
   .scanner-video-frame {
