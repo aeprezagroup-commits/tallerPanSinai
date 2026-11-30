@@ -79,10 +79,15 @@ export function AuthProvider({ children }) {
   const [catalogos, setCatalogos] = useState(null);
 
   useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem('pan_sinai_auth_user', JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem('pan_sinai_auth_user');
+    try {
+      if (currentUser) {
+        localStorage.setItem('pan_sinai_auth_user', JSON.stringify(currentUser));
+      } else {
+        localStorage.removeItem('pan_sinai_auth_user');
+      }
+    } catch (e) {
+      // Cuota de localStorage llena: la sesión sigue viva en memoria/Auth.
+      console.warn('No se pudo persistir la sesión local:', e);
     }
   }, [currentUser]);
 

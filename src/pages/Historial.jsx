@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import {
   TbSearch, TbTools,
   TbUser, TbClock,
-  TbDownload, TbMapPin, TbStack2, TbReportMoney
+  TbDownload, TbMapPin, TbStack2, TbReportMoney, TbAlertTriangle
 } from '../icons';
 import { escucharOrdenes, formatoOT } from '../firebase/ordenesService';
 import { obtenerMecanicosActivos } from '../services/usuariosService';
@@ -30,6 +30,8 @@ const ESTADOS_FILTRO = [
 export default function Historial() {
   const [ordenes, setOrdenes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(null);
+  const [intentoCarga, setIntentoCarga] = useState(0);
   const [mecanicos, setMecanicos] = useState(() => obtenerMecanicosActivos());
 
   const [filtroTexto, setFiltroTexto] = useState('');
@@ -41,10 +43,17 @@ export default function Historial() {
   const [vista, setVista] = useVistaGuardada('historial', () => (typeof window !== 'undefined' && window.innerWidth < 900) ? 'cards' : 'fila');
 
   useEffect(() => {
-    const unsubscribe = escucharOrdenes((data) => {
-      setOrdenes(data);
-      setLoading(false);
-    });
+    const unsubscribe = escucharOrdenes(
+      (data) => {
+        setOrdenes(data);
+        setErrorCarga(null);
+        setLoading(false);
+      },
+      () => {
+        setErrorCarga('No se pudo cargar el historial de órdenes.');
+        setLoading(false);
+      }
+    );
 
     const handleUsers = () => setMecanicos(obtenerMecanicosActivos());
     window.addEventListener('pan_sinai_users_updated', handleUsers);
@@ -53,7 +62,7 @@ export default function Historial() {
       unsubscribe();
       window.removeEventListener('pan_sinai_users_updated', handleUsers);
     };
-  }, []);
+  }, [intentoCarga]);
 
   const placasEnFlota = useMemo(() => {
     const flota = obtenerFlotaVehiculos();
@@ -183,6 +192,19 @@ export default function Historial() {
     return (
       <div className="loading-spinner">
         <div className="spinner" />
+      </div>
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <div className="empty-state" style={{ padding: 40, textAlign: 'center' }}>
+        <TbAlertTriangle style={{ fontSize: 36, color: 'var(--color-danger, #ef4444)', marginBottom: 8 }} />
+        <h4 style={{ fontSize: 15 }}>{errorCarga}</h4>
+        <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Revisa tu conexión a internet e inténtalo de nuevo.</p>
+        <button type="button" className="btn btn-primary" onClick={() => setIntentoCarga(n => n + 1)}>
+          Reintentar
+        </button>
       </div>
     );
   }

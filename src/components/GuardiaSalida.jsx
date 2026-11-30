@@ -1,18 +1,18 @@
 import { useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from './ToastContext';
 
-const RUTAS_PROTEGIDAS = [
-  /^\/admin\/historial$/,
-  /^\/ordenes\/[^/]+$/,
-  /^\/admin\/vehiculos\/[^/]+$/
-];
-
+// Guardia global de navegación (Atrás/Adelante del navegador).
+//
+// useDatosSinGuardar mantiene window.__formulariosSucios > 0 mientras hay
+// formularios con datos sin guardar y deja una entrada de respaldo en el
+// historial para que el formulario no se desmonte antes de preguntar.
+// Aquí sólo se intercepta popstate y se pregunta si hay datos sucios:
+// así se protegen todas las rutas con formularios sin avisos falsos en
+// pantallas de solo lectura.
 export default function GuardiaSalida() {
   const { currentUser } = useAuth();
   const { confirm } = useToast();
-  const location = useLocation();
 
   const ignorarPopsRef = useRef(false);
   const dialogoAbiertoRef = useRef(false);
@@ -23,18 +23,6 @@ export default function GuardiaSalida() {
   });
 
   const usuarioId = currentUser?.id;
-  const esProtegida = RUTAS_PROTEGIDAS.some((rx) => rx.test(location.pathname));
-
-  useEffect(() => {
-    if (!usuarioId) return;
-    const avisarAlNavegador = (e) => {
-      if (window.__recargaVersion) return;
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', avisarAlNavegador);
-    return () => window.removeEventListener('beforeunload', avisarAlNavegador);
-  }, [usuarioId]);
 
   useEffect(() => {
     if (ultimoIdxRef.current === null) {
@@ -43,23 +31,18 @@ export default function GuardiaSalida() {
   }, [usuarioId]);
 
   useEffect(() => {
-    if (!usuarioId || !esProtegida) return;
-    if (window.history.state?.__protegidoSalida) return;
-    try {
-      window.history.pushState(
-        { ...(window.history.state || {}), __protegidoSalida: true },
-        '',
-        window.location.href
-      );
-      ultimoIdxRef.current = window.history.state?.idx ?? ultimoIdxRef.current;
-    } catch {
-    }
-  }, [usuarioId, esProtegida, location.pathname, location.key]);
-
-  useEffect(() => {
     if (!usuarioId) return;
 
+    const hayDatosSucios = () => (window.__formulariosSucios || 0) > 0;
+
     const onPop = async (e) => {
+      // Navegación silenciosa disparada por useDatosSinGuardar para
+      // retirar su entrada de respaldo del historial.
+      if (window.__popSilencioso) {
+        window.__popSilencioso = false;
+        return;
+      }
+
       const idx = e.state?.idx ?? 0;
       const haciaAdelante = ultimoIdxRef.current !== null && idx > ultimoIdxRef.current;
       ultimoIdxRef.current = idx;
@@ -68,10 +51,11 @@ export default function GuardiaSalida() {
         ignorarPopsRef.current = false;
         return;
       }
+      // Entrada de respaldo del hook: misma ruta, no se perdió nada.
       if (e.state?.__protegidoSalida) return;
       if (haciaAdelante) return;
       if (dialogoAbiertoRef.current) return;
-      if (!RUTAS_PROTEGIDAS.some((rx) => rx.test(window.location.pathname))) return;
+      if (!hayDatosSucios()) return;
 
       dialogoAbiertoRef.current = true;
       const salir = await confirmRef.current({

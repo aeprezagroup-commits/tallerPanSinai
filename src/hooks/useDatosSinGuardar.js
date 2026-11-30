@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 export const AVISO_DATOS_SIN_GUARDAR =
   'Hay datos sin guardar. Si sale, se perderá lo escrito. ¿Salir?';
 
+const ESPERA_RETIRAR_MARCADOR = 200;
+
 export default function useDatosSinGuardar(activo, confirmar, mensaje) {
   const navigate = useNavigate();
   const texto = mensaje || AVISO_DATOS_SIN_GUARDAR;
@@ -17,7 +19,32 @@ export default function useDatosSinGuardar(activo, confirmar, mensaje) {
 
     window.__formulariosSucios = (window.__formulariosSucios || 0) + 1;
 
+    // Si había una retirada pendiente de la entrada de respaldo, el
+    // formulario volvió a ensuciarse: se cancela.
+    if (window.__retiradaMarcadorPendiente) {
+      clearTimeout(window.__retiradaMarcadorPendiente);
+      window.__retiradaMarcadorPendiente = null;
+    }
+
+    // Entrada de respaldo en el historial: si el usuario pulsa "Atrás",
+    // la primera pulsación cae en esta misma página (el formulario no se
+    // desmonta y conserva lo escrito) y GuardiaSalida puede preguntar
+    // antes de perder los datos.
+    const urlCapturada = window.location.href;
+    try {
+      if (!window.history.state?.__protegidoSalida) {
+        window.history.pushState(
+          { ...(window.history.state || {}), __protegidoSalida: true },
+          '',
+          window.location.href
+        );
+      }
+    } catch {
+      // Sin entrada de respaldo: peor caso, el aviso llega tarde.
+    }
+
     const avisarAlNavegador = (e) => {
+      if (window.__recargaVersion) return;
       e.preventDefault();
       e.returnValue = '';
     };
@@ -41,7 +68,31 @@ export default function useDatosSinGuardar(activo, confirmar, mensaje) {
       e.preventDefault();
       e.stopPropagation();
 
-      const ir = () => navigate(destino.pathname + destino.search + destino.hash);
+      const ir = () => {
+        const urlDestino = destino.pathname + destino.search + destino.hash;
+        // Si esta página quedó con la entrada de respaldo, se retira
+        // primero (go(-1)) para que "Atrás" no caiga dos veces en la
+        // misma página después de salir.
+        if (window.history.state?.__protegidoSalida) {
+          window.__popSilencioso = true;
+          const alRetirar = () => {
+            window.removeEventListener('popstate', alRetirar);
+            clearTimeout(reloj);
+            window.__popSilencioso = false;
+            navigate(urlDestino);
+          };
+          const reloj = setTimeout(() => {
+            window.removeEventListener('popstate', alRetirar);
+            window.__popSilencioso = false;
+            navigate(urlDestino);
+          }, 500);
+          window.addEventListener('popstate', alRetirar);
+          window.history.go(-1);
+          return;
+        }
+        navigate(urlDestino);
+      };
+
       const confirmar = confirmarRef.current;
       if (typeof confirmar === 'function') {
         confirmar({
@@ -63,6 +114,25 @@ export default function useDatosSinGuardar(activo, confirmar, mensaje) {
       window.__formulariosSucios = Math.max(0, (window.__formulariosSucios || 1) - 1);
       window.removeEventListener('beforeunload', avisarAlNavegador);
       document.removeEventListener('click', alHacerClic, true);
+
+      // Si la página queda limpia y con la entrada de respaldo, se retira
+      // a los instantes para que "Atrás" funcione a la primera.
+      if (
+        window.__formulariosSucios === 0 &&
+        window.history.state?.__protegidoSalida &&
+        window.location.href === urlCapturada
+      ) {
+        window.__retiradaMarcadorPendiente = setTimeout(() => {
+          window.__retiradaMarcadorPendiente = null;
+          if (
+            window.__formulariosSucios === 0 &&
+            window.history.state?.__protegidoSalida &&
+            window.location.href === urlCapturada
+          ) {
+            window.history.go(-1);
+          }
+        }, ESPERA_RETIRAR_MARCADOR);
+      }
     };
   }, [activo, texto, navigate]);
 }

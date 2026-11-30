@@ -1,6 +1,6 @@
 import { useState, useEffect, Fragment } from 'react';
 import { Link } from 'react-router-dom';
-import { TbTools, TbMapPin, TbChevronRight, TbChevronDown, TbEye, TbSearch, TbPrinter } from '../icons';
+import { TbTools, TbMapPin, TbChevronRight, TbChevronDown, TbEye, TbSearch, TbPrinter, TbAlertTriangle } from '../icons';
 import { escucharOrdenes, formatoOT } from '../firebase/ordenesService';
 import { useAuth } from '../context/AuthContext';
 import { obtenerMecanicosActivos } from '../services/usuariosService';
@@ -16,6 +16,8 @@ import { ordenarOrdenes, ORDENES_POR_PAGINA } from '../utils/ordenarOrdenes';
 export default function Taller() {
   const [ordenes, setOrdenes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(null);
+  const [intentoCarga, setIntentoCarga] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [ordenCertificado, setOrdenCertificado] = useState(null);
   const [mecanicos, setMecanicos] = useState(obtenerMecanicosActivos());
@@ -37,10 +39,17 @@ export default function Taller() {
   const toggleOrden = (id) => setOrdenAbierta((prev) => (prev === id ? null : id));
 
   useEffect(() => {
-    const unsubscribe = escucharOrdenes((data) => {
-      setOrdenes(data);
-      setLoading(false);
-    });
+    const unsubscribe = escucharOrdenes(
+      (data) => {
+        setOrdenes(data);
+        setErrorCarga(null);
+        setLoading(false);
+      },
+      () => {
+        setErrorCarga('No se pudieron cargar las órdenes de trabajo.');
+        setLoading(false);
+      }
+    );
 
     const handleUsers = () => setMecanicos(obtenerMecanicosActivos());
     window.addEventListener('pan_sinai_users_updated', handleUsers);
@@ -49,7 +58,7 @@ export default function Taller() {
       unsubscribe();
       window.removeEventListener('pan_sinai_users_updated', handleUsers);
     };
-  }, []);
+  }, [intentoCarga]);
 
   const ordenesVisibles = visiblesParaTaller(ordenes, currentUser);
 
@@ -88,6 +97,19 @@ export default function Taller() {
     return (
       <div className="loading-spinner">
         <div className="spinner" />
+      </div>
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <div className="empty-state" style={{ padding: 40, textAlign: 'center' }}>
+        <TbAlertTriangle style={{ fontSize: 36, color: 'var(--color-danger, #ef4444)', marginBottom: 8 }} />
+        <h4 style={{ fontSize: 15 }}>{errorCarga}</h4>
+        <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Revisa tu conexión a internet e inténtalo de nuevo.</p>
+        <button type="button" className="btn btn-primary" onClick={() => setIntentoCarga(n => n + 1)}>
+          Reintentar
+        </button>
       </div>
     );
   }

@@ -26,7 +26,13 @@ export default function Layout() {
     if (typeof window !== 'undefined') {
       if (window.innerWidth < 768) return false;
       const saved = localStorage.getItem('pan_sinai_sidebar_open');
-      return saved !== null ? JSON.parse(saved) : true;
+      if (saved === null) return true;
+      try {
+        const valor = JSON.parse(saved);
+        return typeof valor === 'boolean' ? valor : true;
+      } catch {
+        return true;
+      }
     }
     return true;
   });

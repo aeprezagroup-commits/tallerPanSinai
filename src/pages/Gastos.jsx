@@ -14,6 +14,7 @@ import { escucharOrdenes, formatoOT } from '../firebase/ordenesService';
 import { useToast } from '../components/ToastContext';
 import { descargarCSV } from '../utils/exportaciones';
 import ModalPortal from '../components/ModalPortal';
+import useDatosSinGuardar from '../hooks/useDatosSinGuardar';
 
 const FORM_VACIO = {
   fecha: new Date().toISOString().slice(0, 10),
@@ -93,6 +94,8 @@ export default function Gastos() {
   const [gastos, setGastos] = useState([]);
   const [ordenes, setOrdenes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(null);
+  const [intentoCarga, setIntentoCarga] = useState(0);
   const [vista, setVista] = useVistaGuardada('gastos', () => (typeof window !== 'undefined' && window.innerWidth < 900) ? 'cards' : 'fila');
 
   const [filtroMes, setFiltroMes] = useState(() => new Date().toISOString().slice(0, 7));
@@ -108,15 +111,27 @@ export default function Gastos() {
   const [form, setForm] = useState(FORM_VACIO);
   const [guardando, setGuardando] = useState(false);
 
+  const formGastoSucio = modalAbierto && (
+    Boolean(editandoId) || JSON.stringify(form) !== JSON.stringify(FORM_VACIO)
+  );
+  useDatosSinGuardar(formGastoSucio, confirm);
+
   const [flota, setFlota] = useState(() => {
     try { return obtenerFlotaVehiculos() || []; } catch { return []; }
   });
 
   useEffect(() => {
-    const unsubG = escucharGastos((data) => {
-      setGastos(Array.isArray(data) ? data : []);
-      setLoading(false);
-    });
+    const unsubG = escucharGastos(
+      (data) => {
+        setGastos(Array.isArray(data) ? data : []);
+        setErrorCarga(null);
+        setLoading(false);
+      },
+      () => {
+        setErrorCarga('No se pudieron cargar los gastos.');
+        setLoading(false);
+      }
+    );
     const unsubO = escucharOrdenes((data) => {
       setOrdenes(Array.isArray(data) ? data : []);
     });
@@ -129,7 +144,7 @@ export default function Gastos() {
       unsubO();
       window.removeEventListener('pan_sinai_vehicles_updated', onFlota);
     };
-  }, []);
+  }, [intentoCarga]);
 
   const catalogo = useMemo(() => {
     const map = new Map();
@@ -498,6 +513,19 @@ export default function Gastos() {
     return (
       <div className="loading-spinner">
         <div className="spinner" />
+      </div>
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <div className="empty-state" style={{ padding: 40, textAlign: 'center' }}>
+        <TbAlertTriangle style={{ fontSize: 36, color: 'var(--color-danger, #ef4444)', marginBottom: 8 }} />
+        <h4 style={{ fontSize: 15 }}>{errorCarga}</h4>
+        <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Revisa tu conexión a internet e inténtalo de nuevo.</p>
+        <button type="button" className="btn btn-primary" onClick={() => setIntentoCarga(n => n + 1)}>
+          Reintentar
+        </button>
       </div>
     );
   }

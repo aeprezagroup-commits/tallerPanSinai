@@ -32,6 +32,8 @@ const LADOS_FICHA = [
 export default function Salida() {
   const [ordenes, setOrdenes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(null);
+  const [intentoCarga, setIntentoCarga] = useState(0);
   const [ordenSeleccionadaId, setOrdenSeleccionadaId] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [isCertOpen, setIsCertOpen] = useState(false);
@@ -61,17 +63,24 @@ export default function Salida() {
   useDatosSinGuardar(Boolean(personaRetira.trim() || observacionesFinales.trim()), confirm);
 
   useEffect(() => {
-    const unsubscribe = escucharOrdenes((data) => {
-      setOrdenes(data);
-      setLoading(false);
-    });
+    const unsubscribe = escucharOrdenes(
+      (data) => {
+        setOrdenes(data);
+        setErrorCarga(null);
+        setLoading(false);
+      },
+      () => {
+        setErrorCarga('No se pudieron cargar las órdenes de trabajo.');
+        setLoading(false);
+      }
+    );
     return () => unsubscribe();
-  }, []);
+  }, [intentoCarga]);
 
   const ordenesVisibles = filtrarOrdenesPorUsuario(ordenes, currentUser);
 
   const ordenesListas = ordenesVisibles.filter(o => o.estado === 'listo_entrega' || o.estado === 'finalizado');
-  const otrasEnTaller = ordenesVisibles.filter(o => o.estado !== 'finalizado' && o.estado !== 'listo_entrega' && o.estado !== 'entregado');
+  const otrasEnTaller = ordenesVisibles.filter(o => o.estado !== 'finalizado' && o.estado !== 'listo_entrega' && o.estado !== 'entregado' && o.estado !== 'cancelado');
   const ordenActual = ordenesVisibles.find(o => o.id === ordenSeleccionadaId);
 
   const claveFotos = ordenActual?.placa || '';
@@ -191,6 +200,25 @@ export default function Salida() {
     return (
       <div className="loading-spinner">
         <div className="spinner" />
+      </div>
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <div className="animate-fade-in">
+        <div className="page-header">
+          <BotonVolver a="/ordenes" etiqueta="Volver a Órdenes" />
+          <h1>Salida y Cierre de Orden</h1>
+        </div>
+        <div className="empty-state" style={{ padding: 40, textAlign: 'center' }}>
+          <TbAlertCircle style={{ fontSize: 36, color: 'var(--color-danger, #ef4444)', marginBottom: 8 }} />
+          <h4 style={{ fontSize: 15 }}>{errorCarga}</h4>
+          <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Revisa tu conexión a internet e inténtalo de nuevo.</p>
+          <button type="button" className="btn btn-primary" onClick={() => setIntentoCarga(n => n + 1)}>
+            Reintentar
+          </button>
+        </div>
       </div>
     );
   }
@@ -614,11 +642,19 @@ export default function Salida() {
               </button>
             )}
 
+            {ordenActual && ordenActual.estado !== 'listo_entrega' && (
+              <p style={{ fontSize: 12, color: 'var(--color-accent)', margin: '0 0 10px', textAlign: 'center' }}>
+                {ordenActual.estado === 'finalizado'
+                  ? 'Para cerrar la unidad, primero marca "Listo para Entrega" con el botón de control de calidad.'
+                  : 'Solo se pueden cerrar unidades en estado "Listo para Entrega".'}
+              </p>
+            )}
+
             <button
               type="submit"
               className="btn btn-primary btn-lg"
               style={{ width: '100%', gap: 10, whiteSpace: 'normal' }}
-              disabled={guardando || !ordenSeleccionadaId}
+              disabled={guardando || !ordenActual || ordenActual.estado !== 'listo_entrega'}
             >
               {guardando ? (
                 <>

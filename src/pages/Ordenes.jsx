@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import {
   TbSearch, TbFilter, TbEye, TbTruck,
   TbTools, TbClock, TbCirclePlus, TbArrowUpRight, TbStack2, TbMapPin, TbCalendar, TbChevronDown, TbChevronRight,
-  TbPrinter
+  TbPrinter, TbAlertTriangle
 } from '../icons';
 import { escucharOrdenes, formatoOT } from '../firebase/ordenesService';
 import { obtenerMecanicosActivos } from '../services/usuariosService';
@@ -29,6 +29,8 @@ export default function Ordenes() {
 
   const [ordenes, setOrdenes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(null);
+  const [intentoCarga, setIntentoCarga] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState(isMecanico ? 'activos' : 'todos');
   const [filtroArea, setFiltroArea] = useState('Todas');
@@ -50,12 +52,19 @@ export default function Ordenes() {
   }
 
   useEffect(() => {
-    const unsubscribe = escucharOrdenes((data) => {
-      setOrdenes(data);
-      setLoading(false);
-    });
+    const unsubscribe = escucharOrdenes(
+      (data) => {
+        setOrdenes(data);
+        setErrorCarga(null);
+        setLoading(false);
+      },
+      () => {
+        setErrorCarga('No se pudieron cargar las órdenes de trabajo.');
+        setLoading(false);
+      }
+    );
     return () => unsubscribe();
-  }, []);
+  }, [intentoCarga]);
 
   const ordenesFiltradas = useMemo(() => {
     const listaBase = isMecanico ? visiblesParaTaller(ordenes, currentUser) : filtrarOrdenesPorUsuario(ordenes, currentUser);
@@ -131,6 +140,19 @@ export default function Ordenes() {
     return (
       <div className="loading-spinner">
         <div className="spinner" />
+      </div>
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <div className="empty-state" style={{ padding: 40, textAlign: 'center' }}>
+        <TbAlertTriangle style={{ fontSize: 36, color: 'var(--color-danger, #ef4444)', marginBottom: 8 }} />
+        <h4 style={{ fontSize: 15 }}>{errorCarga}</h4>
+        <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Revisa tu conexión a internet e inténtalo de nuevo.</p>
+        <button type="button" className="btn btn-primary" onClick={() => setIntentoCarga(n => n + 1)}>
+          Reintentar
+        </button>
       </div>
     );
   }

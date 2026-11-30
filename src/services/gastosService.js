@@ -48,7 +48,11 @@ function getLocalGastos() {
 }
 
 function saveLocalGastos(lista) {
-  localStorage.setItem(LOCAL_KEY, JSON.stringify(lista));
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(lista));
+  } catch (e) {
+    console.warn('No se pudieron guardar los gastos en localStorage:', e);
+  }
   window.dispatchEvent(new Event('pan_sinai_gastos_updated'));
 }
 
@@ -58,14 +62,21 @@ export function montoConDescuento(g) {
   return Math.max(0, base - desc);
 }
 
-export function escucharGastos(callback) {
+export function escucharGastos(callback, onError) {
   if (isFirebaseConfigured && db) {
     const q = query(collection(db, GASTOS_COLLECTION), orderBy('fecha', 'desc'));
-    return onSnapshot(q, (snapshot) => {
-      const gastos = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      contarLectura(aproximarBytes(gastos));
-      callback(gastos);
-    });
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const gastos = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        contarLectura(aproximarBytes(gastos));
+        callback(gastos);
+      },
+      (err) => {
+        console.warn('escucharGastos: error al escuchar los gastos:', err);
+        if (typeof onError === 'function') onError(err);
+      }
+    );
   }
   const handler = () => callback(getLocalGastos());
   window.addEventListener('pan_sinai_gastos_updated', handler);

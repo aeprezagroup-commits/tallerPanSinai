@@ -302,14 +302,21 @@ export async function obtenerOrdenes() {
   }
 }
 
-export function escucharOrdenes(callback) {
+export function escucharOrdenes(callback, onError) {
   if (isFirebaseConfigured && db) {
     const q = query(collection(db, ORDERS_COLLECTION), orderBy('fechaIngreso', 'desc'));
-    return onSnapshot(q, (snapshot) => {
-      const ordenes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      contarLectura(aproximarBytes(ordenes));
-      callback(ordenes);
-    });
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const ordenes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        contarLectura(aproximarBytes(ordenes));
+        callback(ordenes);
+      },
+      (err) => {
+        console.warn('escucharOrdenes: error al escuchar las órdenes:', err);
+        if (typeof onError === 'function') onError(err);
+      }
+    );
   } else {
     const handler = () => {
       callback(getLocalOrders());
@@ -350,10 +357,11 @@ export async function actualizarOrden(id, datos) {
   } else {
     const orders = getLocalOrders();
     const index = orders.findIndex(o => o.id === id);
-    if (index !== -1) {
-      orders[index] = { ...orders[index], ...datosLimpios };
-      saveLocalOrders(orders);
+    if (index === -1) {
+      throw new Error('Orden no encontrada');
     }
+    orders[index] = { ...orders[index], ...datosLimpios };
+    saveLocalOrders(orders);
   }
 }
 
@@ -655,6 +663,15 @@ export async function marcarListoParaEntrega(id) {
 
 export async function cerrarOrden(id, datosCierre) {
   const orden = await obtenerOrden(id);
+  if (!orden) throw new Error('Orden no encontrada');
+
+  const permitidos = TRANSICIONES_VALIDAS[orden.estado] || [];
+  if (!permitidos.includes('entregado')) {
+    throw new Error(
+      `No se puede entregar una orden en estado '${orden.estado}'. Debe estar "Listo para Entrega".`
+    );
+  }
+
   const nuevoHistorial = [
     ...(orden?.historialEstados || []),
     {
