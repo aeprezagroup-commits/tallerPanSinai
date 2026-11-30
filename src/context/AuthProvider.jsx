@@ -11,6 +11,7 @@ import { verificarPasswordAlmacenada } from '../utils/passwords';
 import { cargarCatalogos } from '../services/catalogosService';
 import { registrarBitacora, TIPOS_BITACORA } from '../services/bitacoraService';
 import { contarSesion } from '../services/metricasService';
+import { marcarActividad, borrarActividad } from '../utils/actividadSesion';
 import {
   abrirSesionFirebase,
   cerrarSesionFirebase,
@@ -199,6 +200,7 @@ export function AuthProvider({ children }) {
       }
 
       setCurrentUser(usuarioActivo);
+      marcarActividad();
       contarSesion();
       registrarBitacora({
         tipo: TIPOS_BITACORA.SESION,
@@ -235,6 +237,7 @@ export function AuthProvider({ children }) {
     }
     await cerrarSesionFirebase();
     await asegurarSesionAnonima();
+    borrarActividad();
     setCurrentUser(null);
   };
 

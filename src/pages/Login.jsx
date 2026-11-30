@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { useNavigate, Navigate, Link } from 'react-router-dom';
 import {
   TbLock,
   TbEye,
@@ -110,7 +110,11 @@ export default function Login() {
         WebkitBackdropFilter: 'blur(16px)',
         position: 'relative', zIndex: 2
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <Link
+          to="/"
+          title="Ir al inicio"
+          style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
+        >
           <img
             src="/logo-sinai.png"
             alt="Logo Pan Sinaí"
@@ -132,7 +136,7 @@ export default function Login() {
               Taller
             </div>
           </div>
-        </div>
+        </Link>
 
         <button
           type="button"
