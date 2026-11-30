@@ -16,9 +16,18 @@ rules_version = '2';
 // modifica nada.
 //
 // FASE 3 — SIN CONTRASEÑAS EN FIRESTORE: la contraseña vive sólo en
-// Firebase Auth y ya no se escribe en los documentos. El campo password se
-// tolera únicamente si viene un hash bcrypt legado de antes de migrar los
-// accesos (se elimina con "Preparar accesos").
+// Firebase Auth. El campo password está PROHIBIDO en todo documento: si
+// aparece, la escritura se rechaza.
+//
+// FASE 4 — VALIDACIÓN DE ROL: cada escritura consulta el documento del
+// PROPIO actor con get(/usuarios/{request.auth.uid}) y exige un rol válido
+// y activo. Sólo administración (admin/superadmin) gestiona usuarios,
+// vehículos, gastos y catálogos; la gerencia (admin/encargado/superadmin)
+// elimina órdenes; el resto de colecciones operativas las escriben sólo
+// usuarios activos con rol reconocido. Además, cada usuario sólo puede
+// actualizar SU propio documento y únicamente los campos de sesión
+// (uid, emailAuth, flags de contraseña): así un mecánico no puede
+// auto-promoverse cambiando su rol.
 // ============================================================================
 
 service cloud.firestore {
@@ -61,9 +70,49 @@ service cloud.firestore {
 
     // Cuenta real: abrió sesión con email y contraseña. La sesión anónima
     // sólo lee; con ella no se crea, edita ni borra nada.
-    function cuentaReal() {
+    function sesionReal() {
       return request.auth != null
           && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Documento del propio actor en "usuarios" (rol + activo). Se consulta
+    // sólo después de sesionReal(): si el documento no existe, get() falla
+    // y la escritura se rechaza (una sesión sin usuario no escribe nada).
+    function usuarioSesion() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    // Administración: admin o superadmin, con documento activo.
+    function esAdmin() {
+      return sesionReal()
+          && usuarioSesion().rol in ['admin', 'superadmin']
+          && usuarioSesion().activo == true;
+    }
+
+    // Gerencia: además del encargado (puede eliminar órdenes, como en la UI).
+    function esGerencia() {
+      return sesionReal()
+          && usuarioSesion().rol in ['admin', 'encargado', 'superadmin']
+          && usuarioSesion().activo == true;
+    }
+
+    // Cualquier usuario operativo activo con rol reconocido.
+    function esUsuarioActivo() {
+      return sesionReal()
+          && usuarioSesion().rol in ['admin', 'encargado', 'mecanico', 'superadmin']
+          && usuarioSesion().activo == true;
+    }
+
+    // Auto-edición: el documento EN EL QUE SE ESCRIBE es el del propio actor
+    // (id = uid de la sesión) y sólo cambian campos de sesión. Nunca rol,
+    // activo, nombre ni zonas: así no hay auto-promoción de privilegios.
+    function actualizacionPropiaSegura(idDoc) {
+      return sesionReal()
+          && idDoc == request.auth.uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'uid', 'emailAuth', 'debeCambiarPassword', 'passwordActualizadaEn'
+          ]);
     }
 
     // Estado operacional de una orden. Espejo de TRANSICIONES_VALIDAS en
@@ -76,60 +125,70 @@ service cloud.firestore {
       ];
     }
 
-    // ------------------------------------------------------------------
-    // 1) USUARIOS Y MECÁNICOS — colección "usuarios" (id = id del usuario)
-    //    Escrituras: alta, edición, activar/inactivar, preparación de
-    //    accesos y baja. Siempre se manda el registro completo.
-    //    El campo password ya no es obligatorio: la contraseña vive en
-    //    Firebase Auth. Sólo se acepta si trae un hash bcrypt legado.
-    // ------------------------------------------------------------------
-    match /usuarios/{uid} {
-      allow read: if enSesion();
-
-      allow create, update: if cuentaReal() &&
-          request.resource.data.keys().hasAll([
-            'id', 'nombre', 'rol', 'activo',
+    // Esquema del documento de usuario. La contraseña ya NO se guarda aquí:
+    // si el campo aparece, la escritura se rechaza (FASE 3).
+    function esquemaUsuario(idDoc) {
+      return request.resource.data.keys().hasAll([
+            'id', 'uid', 'nombre', 'rol', 'activo',
             'departamento', 'rutas'
           ])
-          && request.resource.data.id == uid
+          && request.resource.data.id == idDoc
+          && request.resource.data.uid == idDoc
           && textoNoVacio(request.resource.data.nombre, 200)
-          && (!('password' in request.resource.data)
-              || request.resource.data.password.matches('^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$'))
+          && !('password' in request.resource.data)
           && request.resource.data.rol in ['admin', 'encargado', 'mecanico', 'superadmin']
           && request.resource.data.activo is bool
           && texto(request.resource.data.departamento, 80)
           && lista(request.resource.data.rutas, 60);
+    }
 
-      allow delete: if cuentaReal();
+    // ------------------------------------------------------------------
+    // 1) USUARIOS Y MECÁNICOS — colección "usuarios" (id = uid = id Auth)
+    //    Alta y edición general: sólo administración. Cada usuario también
+    //    puede actualizar SU documento, pero únicamente campos de sesión
+    //    (guardarUidUsuario y cambio de contraseña propio). Baja: sólo
+    //    administración. Siempre se manda el registro completo.
+    // ------------------------------------------------------------------
+    match /usuarios/{uid} {
+      allow read: if enSesion();
+
+      allow create: if esAdmin() && esquemaUsuario(uid);
+
+      allow update: if esquemaUsuario(uid)
+          && (esAdmin() || actualizacionPropiaSegura(uid));
+
+      allow delete: if esAdmin();
     }
 
     // ------------------------------------------------------------------
     // 2) CATÁLOGO DE FLOTA — "vehiculos_catalogo" (id = placa)
-    //    Escrituras: alta/edición desde la ficha, importación CSV y
-    //    migración inicial. La placa es la llave del documento.
+    //    Escrituras desde Personal → Vehículos y la ficha: sólo
+    //    administración. La placa es la llave del documento.
     // ------------------------------------------------------------------
     match /vehiculos_catalogo/{placaId} {
       allow read: if enSesion();
 
-      allow create, update: if cuentaReal() &&
+      allow create, update: if esAdmin() &&
           request.resource.data.keys().hasAll(['placa', 'marca', 'modelo'])
           && placaValida(request.resource.data.placa)
           && request.resource.data.placa == placaId
           && textoNoVacio(request.resource.data.marca, 80)
           && textoNoVacio(request.resource.data.modelo, 120);
 
-      allow delete: if cuentaReal();
+      allow delete: if esAdmin();
     }
 
     // ------------------------------------------------------------------
     // 3) ÓRDENES DE TRABAJO — "ordenes_trabajo"
     //    Crear (addDoc), actualizar (updateDoc, llega el documento completo
-    //    resultante) y eliminar desde la ficha con confirmación.
+    //    resultante) y cambiar estados: cualquier usuario operativo activo
+    //    (admin, encargado, mecánico, superadmin). Eliminar desde la ficha:
+    //    sólo gerencia, igual que la interfaz (puedeModificarOrden).
     // ------------------------------------------------------------------
     match /ordenes_trabajo/{ordenId} {
       allow read: if enSesion();
 
-      allow create, update: if cuentaReal() &&
+      allow create, update: if esUsuarioActivo() &&
           request.resource.data.keys().hasAll(['placa', 'estado', 'fechaIngreso'])
           && placaValida(request.resource.data.placa)
           && estadoOrdenValido(request.resource.data.estado)
@@ -145,41 +204,45 @@ service cloud.firestore {
           && (!request.resource.data.keys().hasAny(['fotosLados'])
               || request.resource.data.fotosLados is map);
 
-      allow delete: if cuentaReal();
+      allow delete: if esGerencia();
     }
 
     // ------------------------------------------------------------------
     // 4) GASTOS POR VEHÍCULO — "gastos_vehiculo"
     //    Se crean, se editan (hoja de cálculo) y se eliminan con
-    //    confirmación, esté o no pagado.
+    //    confirmación desde Personal → Gastos: sólo administración.
     // ------------------------------------------------------------------
     match /gastos_vehiculo/{gastoId} {
       allow read: if enSesion();
 
-      allow create, update: if cuentaReal() &&
+      allow create, update: if esAdmin() &&
           request.resource.data.keys().hasAll([
             'fecha', 'monto', 'tipo', 'estado', 'centroCosto', 'unidad'
           ])
           && request.resource.data.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && numeroNoNegativo(request.resource.data.monto)
           && request.resource.data.tipo in ['proveedor', 'almacen']
-          && request.resource.data.estado in ['por_pagar', 'pagado']
+          // 'almacen' lo escribe Gastos.jsx cuando el gasto es de almacén
+          // (no tiene estado de pago pendiente).
+          && request.resource.data.estado in ['por_pagar', 'pagado', 'almacen']
           && textoNoVacio(request.resource.data.centroCosto, 120)
           && texto(request.resource.data.unidad, 60)
           && (!request.resource.data.keys().hasAny(['descuento'])
               || numeroNoNegativo(request.resource.data.descuento));
 
-      allow delete: if cuentaReal();
+      allow delete: if esAdmin();
     }
 
     // ------------------------------------------------------------------
     // 5) BASE FOTOGRÁFICA (4 costados) — "vehiculos_fotos_base" (id = placa)
-    //    Se sobrescribe entera al guardar y se borra al dar de BAJA.
+    //    Se crea/actualiza desde Nueva Orden, la ficha de la orden y la
+    //    salida: cualquier usuario operativo activo. Se sobrescribe entera
+    //    al guardar. Baja completa: sólo administración (Personal).
     // ------------------------------------------------------------------
     match /vehiculos_fotos_base/{placaId} {
       allow read: if enSesion();
 
-      allow create, update: if cuentaReal() &&
+      allow create, update: if esUsuarioActivo() &&
           request.resource.data.keys().hasAll([
             'placa', 'frontal', 'lateralIzquierdo', 'lateralDerecho', 'trasera'
           ])
@@ -195,18 +258,20 @@ service cloud.firestore {
             + request.resource.data.lateralDerecho.size()
             + request.resource.data.trasera.size()) <= 1000000;
 
-      allow delete: if cuentaReal();
+      allow delete: if esAdmin();
     }
 
     // ------------------------------------------------------------------
     // 6) BITÁCORA / AUDITORÍA — "bitacora"
-    //    Solo-agregar: los eventos no se editan ni se reescriben.
-    //    Se poda sola al pasar de 4 000 registros (borrado por lotes).
+    //    Solo-agregar: los eventos no se editan ni se reescriben. Cualquier
+    //    usuario operativo activo registra sus acciones. Se poda sola al
+    //    pasar de 4 000 registros; el borrado manual es de administración
+    //    (consola de soporte).
     // ------------------------------------------------------------------
     match /bitacora/{eventoId} {
       allow read: if enSesion();
 
-      allow create: if cuentaReal() &&
+      allow create: if esUsuarioActivo() &&
           request.resource.data.keys().hasAll([
             'fechaMs', 'fecha', 'tipo', 'accion', 'detalle',
             'usuario', 'rol', 'datos'
@@ -220,18 +285,19 @@ service cloud.firestore {
           && texto(request.resource.data.rol, 40)
           && request.resource.data.datos is map;
 
-      allow delete: if cuentaReal();
+      allow delete: if esAdmin();
     }
 
     // ------------------------------------------------------------------
     // 7) CONTADORES — "contadores"
-    //    Solo existe el correlativo de órdenes: { valor: n }.
-    //    Borrarlo haría que la numeración de OT volviera a empezar.
+    //    Solo existe el correlativo de órdenes: { valor: n }. Lo avanzan
+    //    quienes crean órdenes (usuarios operativos activos). Borrarlo
+    //    haría que la numeración de OT volviera a empezar.
     // ------------------------------------------------------------------
     match /contadores/{contadorId} {
       allow read: if enSesion();
 
-      allow create, update: if cuentaReal() &&
+      allow create, update: if esUsuarioActivo() &&
           request.resource.data.keys().hasAll(['valor'])
           && request.resource.data.keys().hasOnly(['valor'])
           && numeroNoNegativo(request.resource.data.valor);
@@ -243,11 +309,12 @@ service cloud.firestore {
     // 8) MÉTRICAS DE USO — "metricas" (documento "uso")
     //    Se actualizan con increment(), así que el valor llega como
     //    transformación y no como número plano: aquí solo se validan claves.
+    //    Las escribe cualquier usuario operativo activo.
     // ------------------------------------------------------------------
     match /metricas/{metricaId} {
       allow read: if enSesion();
 
-      allow create, update: if cuentaReal() && request.resource.data.keys().hasOnly([
+      allow create, update: if esUsuarioActivo() && request.resource.data.keys().hasOnly([
         'lecturas', 'escrituras', 'bytesLeidos', 'bytesEscritos',
         'sesiones', 'actualizadoMs'
       ])
@@ -269,15 +336,16 @@ service cloud.firestore {
 
     // ------------------------------------------------------------------
     // 9) CATÁLOGOS DEL SISTEMA — "catalogos" (ids fijos: rutas|areas|tareas)
-    //    Los edita la consola de soporte (/admin-secreto/bitacora).
-    //    Solo se valida FORMA: id conocido y estructura correcta. El texto
-    //    del catálogo vive también en el código como respaldo, así que un
-    //    documento mal formado nunca rompe la aplicación.
+    //    Los edita administración (Personal → Catálogos) y la consola de
+    //    soporte (/admin-secreto/bitacora). Solo se valida FORMA: id
+    //    conocido y estructura correcta. El texto del catálogo vive también
+    //    en el código como respaldo, así que un documento mal formado nunca
+    //    rompe la aplicación.
     // ------------------------------------------------------------------
     match /catalogos/{catalogoId} {
       allow read: if enSesion();
 
-      allow create, update: if cuentaReal() &&
+      allow create, update: if esAdmin() &&
           catalogoId in ['rutas', 'areas', 'tareas']
           && request.resource.data is map
           && (!request.resource.data.keys().hasAny(['actualizadoEn'])
