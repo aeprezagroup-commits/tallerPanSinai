@@ -12,6 +12,7 @@ export function crearRepositorio({
   campoId,
   evento,
   nombre = coleccion,
+  camposSensibles = [],
 }) {
   let cache = null;
 
@@ -33,7 +34,16 @@ export function crearRepositorio({
 
   function escribirLocal(lista) {
     try {
-      localStorage.setItem(claveLocal, JSON.stringify(lista));
+      // Con Firebase activo, los campos sensibles (p. ej. contraseñas) no se
+      // guardan en el espejo del navegador: sólo permanecen en memoria.
+      const paraGuardar = firebaseListo() && camposSensibles.length > 0
+        ? lista.map((registro) => {
+            const copia = { ...registro };
+            camposSensibles.forEach((campo) => { delete copia[campo]; });
+            return copia;
+          })
+        : lista;
+      localStorage.setItem(claveLocal, JSON.stringify(paraGuardar));
     } catch (e) {
       console.warn(`[${nombre}] no se pudo escribir el espejo local:`, e);
     }

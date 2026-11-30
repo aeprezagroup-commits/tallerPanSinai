@@ -10,12 +10,15 @@ export function esSuperAdmin(usuario) {
   return usuario?.rol === ROL_SUPER_ADMIN;
 }
 
+// Semilla inicial (sólo se usa si Firestore está vacío o en modo local).
+// Las contraseñas se guardan ya hasheadas con bcrypt para que el texto plano
+// de acceso nunca viaje dentro del bundle de producción.
 const USUARIOS_INICIALES = [
   {
     id: 'user-admin',
     nombre: 'Ing. Alejandro Preza',
     email: 'admin@pansinai.com',
-    password: 'admin',
+    password: '$2b$10$TKvSc11Olgo7DE4IQ2qf5.O41E1irkatTs4q7UHolLUbrczoKBjGm',
     rol: 'admin', 
     cargo: 'Jefe de Taller / Administrador',
     telefono: '+503 7245-8810',
@@ -25,7 +28,7 @@ const USUARIOS_INICIALES = [
     id: 'user-carlos',
     nombre: 'Carlos López',
     email: 'carlos@pansinai.com',
-    password: '123',
+    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
     rol: 'mecanico',
     cargo: 'Especialista en Suspensión y Dirección',
     telefono: '+503 7018-3426',
@@ -35,7 +38,7 @@ const USUARIOS_INICIALES = [
     id: 'user-juan',
     nombre: 'Juan Martínez',
     email: 'juan@pansinai.com',
-    password: '123',
+    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
     rol: 'mecanico',
     cargo: 'Técnico Motor Diésel y Transmisión',
     telefono: '+503 7692-4051',
@@ -45,7 +48,7 @@ const USUARIOS_INICIALES = [
     id: 'user-pedro',
     nombre: 'Pedro Hernández',
     email: 'pedro@pansinai.com',
-    password: '123',
+    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
     rol: 'mecanico',
     cargo: 'Técnico Electricista y Diagnóstico Computarizado',
     telefono: '+503 7483-9267',
@@ -55,7 +58,7 @@ const USUARIOS_INICIALES = [
     id: 'user-miguel',
     nombre: 'Miguel Ángel Reyes',
     email: 'miguel@pansinai.com',
-    password: '123',
+    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
     rol: 'mecanico',
     cargo: 'Técnico en Sistema de Frenos y Neumática',
     telefono: '+503 7156-8394',
@@ -65,7 +68,7 @@ const USUARIOS_INICIALES = [
     id: 'user-roberto',
     nombre: 'Roberto Flores',
     email: 'roberto@pansinai.com',
-    password: '123',
+    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
     rol: 'mecanico',
     cargo: 'Mecánico de Mantenimiento Preventivo',
     telefono: '+503 7824-6105',
@@ -75,7 +78,7 @@ const USUARIOS_INICIALES = [
     id: 'user-recepcion',
     nombre: 'Karla Guardado',
     email: 'encargada@pansinai.com',
-    password: '123',
+    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
     rol: 'encargado',
     cargo: 'Encargada de Taller y Asignación de Personal',
     telefono: '+503 7309-5278',
@@ -91,6 +94,8 @@ const repoUsuarios = crearRepositorio({
   campoId: 'id',
   evento: 'pan_sinai_users_updated',
   nombre: 'usuarios',
+  // El hash de la contraseña no se persiste en el navegador.
+  camposSensibles: ['password'],
 });
 
 function migrarRoles(usuarios) {
@@ -192,8 +197,6 @@ export function obtenerMecanicosActivos() {
     .map(u => u.nombre);
 }
 
-export const PASSWORD_GENERICA = 'Sinai2026*';
-
 export async function crearCuentaSoporte({ nombre = 'admin', password, por = '' } = {}) {
   const nombreNorm = String(nombre || '').trim();
   if (nombreNorm.length < 3) {
@@ -259,7 +262,11 @@ export function agregarUsuario(nuevoUsuario) {
     throw new Error('El nombre completo es obligatorio y debe tener al menos 3 caracteres.');
   }
 
-  const passwordNorm = (nuevoUsuario.password || '').trim() || PASSWORD_GENERICA;
+  // Si no se indicó contraseña, se genera una aleatoria que sólo se muestra
+  // una vez al administrador: nunca existe una contraseña compartida fija.
+  const passwordSolicitada = (nuevoUsuario.password || '').trim();
+  const passwordGenerada = !passwordSolicitada;
+  const passwordNorm = passwordSolicitada || generarPasswordTemporal();
   const errorPassword = validarPassword(passwordNorm);
   if (errorPassword) {
     throw new Error(errorPassword);
@@ -300,7 +307,7 @@ export function agregarUsuario(nuevoUsuario) {
     detalle: `Creó el usuario "${usuario.nombre}" (${usuario.rol})`,
     datos: { id: usuario.id, nombre: usuario.nombre, rol: usuario.rol, cargo: usuario.cargo },
   });
-  return usuario;
+  return { usuario, passwordTemporal: passwordGenerada ? passwordNorm : null };
 }
 
 export function actualizarUsuario(id, datos) {

@@ -24,7 +24,12 @@ function descargar(nombreArchivo, contenido, mime) {
 
 
 export function escaparCampoCSV(v) {
-  return `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const texto = String(v ?? '');
+  // Protección contra inyección de fórmulas (CSV/Excel): un valor textual que
+  // empiece con =, +, -, @, tabulador o salto de línea se convierte en texto.
+  // Los números se dejan tal cual (no son ejecutables) para no romper columnas.
+  const formula = typeof v === 'string' && /^[=+\-@\t\r]/.test(texto);
+  return `"${(formula ? `'${texto}` : texto).replace(/"/g, '""')}"`;
 }
 
 export function contenidoCSV(encabezados, filas) {

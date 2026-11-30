@@ -10,17 +10,45 @@ rules_version = '2';
 // sesión (la anónima sostiene la página pública /vehiculo).
 // ESCRIBIR exige cuenta real de email y contraseña: la
 // sesión anónima no sube, no reemplaza ni borra nada.
-// Además, sólo se aceptan imágenes de hasta 10 MB.
+//
+// Sólo existen dos rutas en el sistema (ver storageService.js):
+//   ordenes/{ordenId}/{archivo}   — fotos de órdenes de trabajo
+//   vehiculos/{placa}/{archivo}   — base fotográfica por placa
+// Cualquier otra ruta queda PROHIBIDA, y las subidas se limitan
+// a imágenes de hasta 10 MB.
 // ============================================
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{ruta=**} {
+
+    // Fotos de órdenes de trabajo.
+    match /ordenes/{ordenId}/{archivo=**} {
       allow read: if request.auth != null;
 
       allow write: if request.auth != null
                    && request.auth.token.firebase.sign_in_provider != 'anonymous'
                    && request.resource.size < 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
+
+      allow delete: if request.auth != null
+                    && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Base fotográfica de los vehículos (4 costados).
+    match /vehiculos/{placaId}/{archivo=**} {
+      allow read: if request.auth != null;
+
+      allow write: if request.auth != null
+                   && request.auth.token.firebase.sign_in_provider != 'anonymous'
+                   && request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+
+      allow delete: if request.auth != null
+                    && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Por defecto: cualquier otra ruta está prohibida.
+    match /{ruta=**} {
+      allow read, write: if false;
     }
   }
 }

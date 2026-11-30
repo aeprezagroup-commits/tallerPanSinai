@@ -1,12 +1,14 @@
 rules_version = '2';
-// REVERSIÓN DE EMERGENCIA — acceso abierto (estado previo a las reglas
-// estrictas). Usar SOLO si la app deja de funcionar tras un deploy de
+// REVERSIÓN DE EMERGENCIA — acceso con sesión abierta (estado previo a las
+// reglas estrictas). Usar SOLO si la app deja de funcionar tras un deploy de
 // firestore.rules:  firebase deploy --only firestore:rules --project tallerpansinaisv
 // (renombrar a firestore.rules antes de desplegar)
+// Nota: exige sesión en Firebase Auth (la app siempre abre una, aunque sea
+// anónima); no permite acceso anónimo sin sesión, que es lo que evitamos.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if request.auth != null;
     }
   }
 }

@@ -22,7 +22,7 @@ import {
 } from '../icons';
 import {
   obtenerPersonalVisible, agregarUsuario, eliminarUsuario, alternarEstadoUsuario,
-  actualizarUsuario, reiniciarPassword, zonaTexto, PASSWORD_GENERICA
+  actualizarUsuario, reiniciarPassword, zonaTexto
 } from '../services/usuariosService';
 import {
   obtenerFlotaVehiculos, registrarVehiculoCatalogo, eliminarVehiculoCatalogo,
@@ -264,7 +264,7 @@ export default function Admin({ seccion = 'personal' }) {
       title: usuarioEditando ? '¿Guardar cambios del usuario?' : '¿Crear un usuario nuevo?',
       message: usuarioEditando
         ? `Se actualizarán los datos de "${nombre}".`
-        : `Se registrará con la contraseña genérica (${PASSWORD_GENERICA}) y deberá cambiarla al ingresar.`,
+        : 'Se generará una contraseña temporal, única para este usuario, que se mostrará al finalizar. Deberá cambiarla al ingresar.',
       confirmText: usuarioEditando ? 'Sí, guardar cambios' : 'Sí, crear usuario',
       cancelText: 'Cancelar',
       danger: false
@@ -278,12 +278,18 @@ export default function Admin({ seccion = 'personal' }) {
         actualizarUsuario(usuarioEditando, cambios);
         addToast(`Datos de "${nombre}" actualizados.`, 'success');
       } else {
-        agregarUsuario({
+        const creado = agregarUsuario({
           ...nuevoUsuario,
-          nombre,
-          password: PASSWORD_GENERICA
+          nombre
         });
-        addToast(`Personal registrado. Contraseña temporal: ${PASSWORD_GENERICA} (deberá cambiarla al ingresar).`, 'success', 6000);
+        const temporal = creado?.passwordTemporal;
+        addToast(
+          temporal
+            ? `Personal registrado. Contraseña temporal: ${temporal} (deberá cambiarla al ingresar).`
+            : 'Personal registrado.',
+          'success',
+          8000
+        );
       }
       setUsuarioEditando(null);
       setUsuarioBase(null);
@@ -716,7 +722,7 @@ export default function Admin({ seccion = 'personal' }) {
                   }}>
                     <TbLock style={{ color: 'var(--color-accent)', flexShrink: 0 }} size={16} />
                     <span>
-                      Contraseña temporal: <strong style={{ fontFamily: 'var(--font-mono)' }}>{PASSWORD_GENERICA}</strong>. El usuario deberá crear la suya al ingresar.
+                      Contraseña temporal: se generará una contraseña única al guardar y se mostrará una sola vez. El usuario deberá crear la suya al ingresar.
                     </span>
                   </div>
                 )}

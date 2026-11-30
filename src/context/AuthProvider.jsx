@@ -13,6 +13,11 @@ import { registrarBitacora, TIPOS_BITACORA } from '../services/bitacoraService';
 import { contarSesion } from '../services/metricasService';
 import { marcarActividad, borrarActividad } from '../utils/actividadSesion';
 import {
+  verificarBloqueoLogin,
+  registrarFalloLogin,
+  limpiarIntentosLogin,
+} from '../utils/intentosLogin';
+import {
   abrirSesionFirebase,
   cerrarSesionFirebase,
   asegurarSesionAnonima,
@@ -164,6 +169,9 @@ export function AuthProvider({ children }) {
   const login = async (identificador, password) => {
     setLoading(true);
     try {
+      const bloqueo = verificarBloqueoLogin();
+      if (bloqueo) throw new Error(bloqueo);
+
       await esperarHidratacionUsuarios();
       await esperarHidratacionVehiculos();
 
@@ -176,7 +184,7 @@ export function AuthProvider({ children }) {
       });
 
       if (!user) {
-        throw new Error('Usuario o contraseña incorrectos.');
+        throw new Error(registrarFalloLogin() || 'Usuario o contraseña incorrectos.');
       }
       if (user.activo === false) {
         throw new Error('Este usuario se encuentra inactivo. Contacte al Administrador.');
@@ -200,6 +208,7 @@ export function AuthProvider({ children }) {
       }
 
       setCurrentUser(usuarioActivo);
+      limpiarIntentosLogin();
       marcarActividad();
       contarSesion();
       registrarBitacora({
