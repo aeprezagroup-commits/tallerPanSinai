@@ -91,7 +91,10 @@ export function AuthProvider({ children }) {
       const usuarios = obtenerUsuarios();
       setCurrentUser((prev) => {
         if (!prev) return prev;
-        const actualizado = usuarios.find((u) => u.id === prev.id);
+        // Se busca por id y también por uid: tras reindexar usuarios, el id
+        // puede cambiar mientras la sesión sigue siendo la misma cuenta.
+        const actualizado = usuarios.find((u) => u.id === prev.id)
+          || (prev.uid ? usuarios.find((u) => u.uid === prev.uid) : null);
         return actualizado ? paraMostrar(actualizado) : null;
       });
     };
@@ -180,7 +183,7 @@ export function AuthProvider({ children }) {
       const user = usuarios.find(u => {
         const coincideNombre = u.nombre && u.nombre.toLowerCase() === valor;
         const coincideCorreo = u.email && u.email.toLowerCase() === valor;
-        return (coincideNombre || coincideCorreo) && verificarPasswordAlmacenada(password, u.password);
+        return coincideNombre || coincideCorreo;
       });
 
       if (!user) {
@@ -190,14 +193,37 @@ export function AuthProvider({ children }) {
         throw new Error('Este usuario se encuentra inactivo. Contacte al Administrador.');
       }
 
-      const sesion = await abrirSesionFirebase(user, password);
+      const clave = String(password ?? '');
+      const cuentaPreparada = Boolean(user.uid);
+      let sesion;
 
-      if (isFirebaseConfigured && !sesion.uid) {
-        throw new Error(
-          sesion.error === 'auth/weak-password'
-            ? 'La contraseña necesita 6 caracteres o más para abrir la sesión segura. Reiníciela desde Personal.'
-            : 'No se pudo abrir la sesión segura. Contacte con soporte para restablecer la contraseña.'
-        );
+      if (!isFirebaseConfigured) {
+        // Modo local (sin Firebase): la única verificación posible es la del equipo.
+        if (!verificarPasswordAlmacenada(clave, user.password)) {
+          throw new Error(registrarFalloLogin() || 'Usuario o contraseña incorrectos.');
+        }
+        sesion = { uid: null, email: '', origen: 'sin-firebase' };
+      } else if (cuentaPreparada) {
+        // Cuenta ya dada de alta: sólo Firebase Auth valida la contraseña.
+        // Nunca se crea una cuenta aquí con lo que el usuario escriba.
+        sesion = await abrirSesionFirebase(user, clave, { permitirCreacion: false });
+        if (!sesion.uid) {
+          throw new Error(registrarFalloLogin() || 'Usuario o contraseña incorrectos.');
+        }
+      } else {
+        // Puente legado: usuario sin cuenta en Firebase Auth. Se valida contra
+        // el hash local y se crea la cuenta; desaparece al preparar los accesos.
+        if (!verificarPasswordAlmacenada(clave, user.password)) {
+          throw new Error(registrarFalloLogin() || 'Usuario o contraseña incorrectos.');
+        }
+        sesion = await abrirSesionFirebase(user, clave, { permitirCreacion: true });
+        if (!sesion.uid) {
+          throw new Error(
+            sesion.error === 'auth/weak-password'
+              ? 'La contraseña necesita 6 caracteres o más para abrir la sesión segura. Reiníciela desde Personal.'
+              : 'No se pudo abrir la sesión segura. Contacte con soporte para restablecer la contraseña.'
+          );
+        }
       }
 
       const usuarioActivo = sinPassword(sesion.uid ? { ...user, uid: sesion.uid } : user);
@@ -224,11 +250,21 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const actualizarPasswordPropia = (nuevaPassword) => {
+  const actualizarPasswordPropia = async (nuevaPassword) => {
     if (!currentUser) throw new Error('No hay una sesión activa.');
-    const actualizado = cambiarPassword(currentUser.id, nuevaPassword);
+    // 1) Primero la cuenta segura en Firebase Auth: si falla (p. ej.
+    //    auth/requires-recent-login) no se modifica nada y se puede reintentar.
+    if (isFirebaseConfigured) {
+      const sincronizada = await sincronizarPasswordFirebase(nuevaPassword);
+      if (!sincronizada) {
+        throw new Error(
+          'No se pudo actualizar la contraseña segura. Cierre sesión, vuelva a entrar y repita el cambio.'
+        );
+      }
+    }
+    // 2) Luego los indicadores en Firestore (fin de cambio obligatorio, fecha).
+    const actualizado = await cambiarPassword(currentUser.id, nuevaPassword);
     setCurrentUser(paraMostrar(actualizado));
-    sincronizarPasswordFirebase(nuevaPassword);
     return sinPassword(actualizado);
   };
 

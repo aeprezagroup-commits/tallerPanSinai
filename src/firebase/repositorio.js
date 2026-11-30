@@ -1,6 +1,6 @@
 import { db, isFirebaseConfigured } from './config';
 import {
-  collection, getDocs, doc, setDoc, deleteDoc,
+  collection, getDocs, doc, setDoc, deleteDoc, writeBatch,
 } from 'firebase/firestore';
 import { contarLectura, contarEscritura, aproximarBytes } from '../services/metricasService';
 
@@ -109,6 +109,34 @@ export function crearRepositorio({
     }
   }
 
+  // Guarda un registro que puede cambiar de id (migraciones: id = uid).
+  // Si el id cambió, escribe el documento nuevo y borra el anterior en un
+  // MISMO lote: nunca quedan duplicados a medias.
+  async function persistirCambiandoId(registro, idAnterior) {
+    if (!firebaseListo()) return false;
+    const id = idDe(registro);
+    if (id === undefined || id === null || id === '') {
+      console.warn(`[${nombre}] registro sin id, no se pudo guardar`);
+      return false;
+    }
+    const anterior = idAnterior === undefined || idAnterior === null ? '' : String(idAnterior);
+    try {
+      if (anterior && anterior !== String(id)) {
+        const lote = writeBatch(db);
+        lote.set(doc(db, coleccion, String(id)), registro);
+        lote.delete(doc(db, coleccion, anterior));
+        await lote.commit();
+      } else {
+        await setDoc(doc(db, coleccion, String(id)), registro);
+      }
+      contarEscritura(aproximarBytes(registro));
+      return true;
+    } catch (e) {
+      console.warn(`[${nombre}] no se pudo guardar "${id}":`, e?.message || e);
+      return false;
+    }
+  }
+
   async function escribirTodos(lista) {
     if (!firebaseListo() || !lista.length) return 0;
     let guardados = 0;
@@ -198,6 +226,7 @@ export function crearRepositorio({
     hidratar,
     esperarHidratacion,
     persistirUno,
+    persistirCambiandoId,
     borrarUno,
     escribirTodos,
     claveLocal,

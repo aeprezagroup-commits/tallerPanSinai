@@ -19,10 +19,12 @@ import {
   TbAlertCircle,
   TbRefresh,
   TbLock,
+  TbShield,
 } from '../icons';
 import {
-  obtenerPersonalVisible, agregarUsuario, eliminarUsuario, alternarEstadoUsuario,
-  actualizarUsuario, reiniciarPassword, zonaTexto
+  obtenerPersonalVisible, obtenerUsuarios, agregarUsuario, eliminarUsuario,
+  alternarEstadoUsuario, actualizarUsuario, reiniciarPassword, prepararAccesos,
+  zonaTexto
 } from '../services/usuariosService';
 import {
   obtenerFlotaVehiculos, registrarVehiculoCatalogo, eliminarVehiculoCatalogo,
@@ -35,6 +37,8 @@ import { eliminarFotosVehiculo, mapaEstadoFotos } from '../services/fotosVehicul
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { validarPassword } from '../utils/passwords';
+import { descargarCSV } from '../utils/exportaciones';
+import { isFirebaseConfigured } from '../firebase/config';
 import ModalPortal from '../components/ModalPortal';
 import ResumenErrores from '../components/ResumenErrores';
 import IconoMascara from '../components/IconoMascara';
@@ -66,6 +70,7 @@ export default function Admin({ seccion = 'personal' }) {
   const { currentUser } = useAuth();
 
   const [reinicioPassword, setReinicioPassword] = useState(null);
+  const [preparandoAccesos, setPreparandoAccesos] = useState(false);
 
   const [erroresUsuario, setErroresUsuario] = useState({});
   const [erroresVehiculo, setErroresVehiculo] = useState({});
@@ -154,6 +159,12 @@ export default function Admin({ seccion = 'personal' }) {
     setUsuarios(obtenerPersonalVisible());
     setFlota(obtenerFlotaVehiculos());
   };
+
+  // Usuarios que aún no están en su forma final (cuenta creada, id = uid y
+  // sin contraseña guardada). Se recalcula en cada render.
+  const accesosPendientes = isFirebaseConfigured
+    ? obtenerUsuarios().filter((u) => !u.uid || u.id !== u.uid || u.password).length
+    : 0;
 
   const [fotosEstado, setFotosEstado] = useState({});
 
@@ -275,10 +286,10 @@ export default function Admin({ seccion = 'personal' }) {
       if (usuarioEditando) {
         const cambios = { ...nuevoUsuario, nombre };
         if (!password) delete cambios.password;
-        actualizarUsuario(usuarioEditando, cambios);
+        await actualizarUsuario(usuarioEditando, cambios);
         addToast(`Datos de "${nombre}" actualizados.`, 'success');
       } else {
-        const creado = agregarUsuario({
+        const creado = await agregarUsuario({
           ...nuevoUsuario,
           nombre
         });
@@ -356,7 +367,7 @@ export default function Admin({ seccion = 'personal' }) {
     if (!confirmado) return;
 
     try {
-      const { temporal } = reiniciarPassword(u.id, {
+      const { temporal } = await reiniciarPassword(u.id, {
         por: currentUser?.nombre || 'Administración'
       });
       setReinicioPassword({ usuario: u, temporal });
@@ -375,6 +386,61 @@ export default function Admin({ seccion = 'personal' }) {
       addToast('Contraseña temporal copiada', 'success');
     } catch {
       addToast('No se pudo copiar. Copie el texto manualmente.', 'warning');
+    }
+  };
+
+  const handlePrepararAccesos = async () => {
+    if (preparandoAccesos || !isFirebaseConfigured) return;
+
+    const pendientes = obtenerUsuarios().filter((u) => !u.uid || u.id !== u.uid || u.password).length;
+    if (pendientes === 0) {
+      addToast('Todos los accesos ya están preparados.', 'success');
+      return;
+    }
+
+    const confirmado = await confirm({
+      title: '¿Preparar los accesos?',
+      message: `Se crearán las cuentas que falten con una contraseña temporal única cada una, se reindexarán los usuarios con su uid y se eliminarán las contraseñas guardadas (${pendientes} por preparar). Las contraseñas nuevas se descargarán en un archivo CSV.`,
+      confirmText: 'Sí, preparar',
+      cancelText: 'Cancelar',
+      danger: false
+    });
+    if (!confirmado) return;
+
+    setPreparandoAccesos(true);
+    try {
+      const resultados = await prepararAccesos({ por: currentUser?.nombre || 'Administración' });
+      const creadas = resultados.filter((r) => r.password);
+      const errores = resultados.filter((r) => r.estado === 'error');
+
+      if (creadas.length > 0) {
+        descargarCSV(
+          'contraseñas_temporales_pan_sinai.csv',
+          ['Nombre', 'Rol', 'Contraseña temporal'],
+          creadas.map((r) => [r.nombre, r.rol, r.password])
+        );
+      }
+
+      if (errores.length > 0) {
+        addToast(
+          `${creadas.length} cuenta(s) creada(s); ${errores.length} fallaron (${errores[0].nombre}: ${errores[0].detalle}). Reintente preparar los accesos.`,
+          'error',
+          12000
+        );
+      } else {
+        addToast(
+          creadas.length > 0
+            ? `Accesos preparados (${resultados.length} usuario(s)). Descargue el CSV con las ${creadas.length} contraseña(s) temporal(es).`
+            : `Accesos preparados (${resultados.length} usuario(s) reindexados).`,
+          'success',
+          9000
+        );
+      }
+      cargarDatos();
+    } catch (err) {
+      addToast(err?.message || 'No se pudieron preparar los accesos.', 'error');
+    } finally {
+      setPreparandoAccesos(false);
     }
   };
 
@@ -630,26 +696,41 @@ export default function Admin({ seccion = 'personal' }) {
           </p>
         </div>
 
-        <button
-          type="button"
-          className={`btn ${formularioAbierto ? 'btn-secondary' : 'btn-primary'}`}
-          onClick={async () => {
-            if (formularioAbierto && (sucioNuevoUsuario || sucioEdicionUsuario || sucioNuevoVehiculo)) {
-              const ok = await confirm({
-                title: '¿Cerrar el formulario?',
-                message: AVISO_DATOS_SIN_GUARDAR,
-                confirmText: 'Sí, salir',
-                cancelText: 'Seguir aquí',
-              });
-              if (!ok) return;
-            }
-            alternarFormularioNuevo();
-          }}
-          style={{ flexShrink: 0 }}
-        >
-          {formularioAbierto ? <TbX /> : <TbPlus />}
-          {formularioAbierto ? 'Cerrar' : esPersonal ? 'Nuevo Usuario' : 'Nuevo Vehículo'}
-        </button>
+        <div style={{ display: 'flex', gap: 10, flexShrink: 0, flexWrap: 'wrap' }}>
+          {esPersonal && accesosPendientes > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handlePrepararAccesos}
+              disabled={preparandoAccesos}
+              title="Crea las cuentas de acceso que falten con contraseñas temporales únicas, reindexa cada usuario con su uid y elimina las contraseñas guardadas en la base de datos"
+            >
+              <TbShield />
+              {preparandoAccesos ? 'Preparando…' : `Preparar accesos (${accesosPendientes})`}
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={`btn ${formularioAbierto ? 'btn-secondary' : 'btn-primary'}`}
+            onClick={async () => {
+              if (formularioAbierto && (sucioNuevoUsuario || sucioEdicionUsuario || sucioNuevoVehiculo)) {
+                const ok = await confirm({
+                  title: '¿Cerrar el formulario?',
+                  message: AVISO_DATOS_SIN_GUARDAR,
+                  confirmText: 'Sí, salir',
+                  cancelText: 'Seguir aquí',
+                });
+                if (!ok) return;
+              }
+              alternarFormularioNuevo();
+            }}
+            style={{ flexShrink: 0 }}
+          >
+            {formularioAbierto ? <TbX /> : <TbPlus />}
+            {formularioAbierto ? 'Cerrar' : esPersonal ? 'Nuevo Usuario' : 'Nuevo Vehículo'}
+          </button>
+        </div>
       </div>
 
       {esPersonal && (

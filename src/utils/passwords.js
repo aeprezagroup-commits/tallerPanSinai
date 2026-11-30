@@ -62,14 +62,23 @@ export function generarPasswordTemporal() {
   const azar = (texto) => texto[Math.floor(Math.random() * texto.length)];
 
   const obligatorios = [azar(mayusculas), azar(minusculas), azar(numeros), azar(especiales)];
+  const alfanumericos = mayusculas + minusculas + numeros;
   const resto = Array.from({ length: 6 }, () =>
     azar(mayusculas + minusculas + numeros + especiales)
   );
 
   const todo = [...obligatorios, ...resto];
+  // Se baraja todo excepto la primera posición: así la contraseña nunca
+  // empieza con un carácter especial, algo que hojas de cálculo como Excel
+  // interpretan como fórmula (=, -, +, @) o texto literal al importar el CSV.
   for (let i = todo.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = 1 + Math.floor(Math.random() * i);
     [todo[i], todo[j]] = [todo[j], todo[i]];
+  }
+  if (!alfanumericos.includes(todo[0])) {
+    const indice = todo.findIndex((c) => alfanumericos.includes(c));
+    if (indice > 0) [todo[0], todo[indice]] = [todo[indice], todo[0]];
+    else todo[0] = azar(mayusculas);
   }
   return todo.join('');
 }

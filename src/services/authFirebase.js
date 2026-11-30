@@ -1,11 +1,14 @@
-import { auth, db, isFirebaseConfigured } from '../firebase/config';
+import { auth, db, isFirebaseConfigured, firebaseConfig } from '../firebase/config';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInAnonymously,
   signOut,
   updatePassword,
+  initializeAuth,
+  inMemoryPersistence,
 } from 'firebase/auth';
+import { initializeApp, getApps } from 'firebase/app';
 import { doc, updateDoc } from 'firebase/firestore';
 import { registrarUidFirebase } from './usuariosService';
 
@@ -70,7 +73,7 @@ async function intentarCrear(email, clave) {
   }
 }
 
-export async function abrirSesionFirebase(usuario, password) {
+export async function abrirSesionFirebase(usuario, password, { permitirCreacion = true } = {}) {
   if (!isFirebaseConfigured || !auth) {
     return { uid: null, email: '', origen: 'sin-firebase' };
   }
@@ -80,6 +83,9 @@ export async function abrirSesionFirebase(usuario, password) {
   const emailVinculado = String(usuario?.emailAuth || '').trim().toLowerCase();
 
   if (clave.length < PASSWORD_MINIMA_AUTH) {
+    if (!permitirCreacion) {
+      return { uid: null, email, origen: 'sin-cuenta', error: 'auth/weak-password' };
+    }
     console.warn(
       `[auth] ${usuario?.nombre || email}: la contraseña tiene ${clave.length} caracteres ` +
       `y Firebase Auth exige ${PASSWORD_MINIMA_AUTH}. La aplicación sigue abriendo la sesión ` +
@@ -89,20 +95,86 @@ export async function abrirSesionFirebase(usuario, password) {
   }
 
   return enCola(async () => {
-    const candidatos = emailVinculado && emailVinculado !== email
-      ? [email, emailVinculado]
-      : [email];
+    // Sólo se prueba la identidad vinculada (emailAuth) cuando existe: es la
+    // cuenta que el sistema creó o validó. Si además se probara el correo
+    // principal, una cuenta antigua con la contraseña anterior seguiría
+    // abriendo sesión después de un reinicio de contraseña.
+    const candidatos = emailVinculado ? [emailVinculado] : [email];
 
+    // 1) Sólo Firebase Auth decide si la contraseña es correcta.
     for (const emailIntento of candidatos) {
       const sesion = await intentarSignIn(emailIntento, clave);
       if (sesion) return sesion;
+    }
 
+    // 2) Si la cuenta ya fue dada de alta, aquí NO se crean cuentas:
+    //    crearla con la contraseña digitada permitiría apropiarse de un usuario.
+    if (!permitirCreacion) {
+      return { uid: null, email, origen: 'sin-cuenta', error: 'auth/invalid-credential' };
+    }
+
+    // 3) Modo legado (usuario aún sin cuenta en Firebase Auth).
+    for (const emailIntento of candidatos) {
       const creada = await intentarCrear(emailIntento, clave);
       if (creada !== 'ocupada') return creada;
     }
 
     return abrirSesionRespaldo(email, clave);
   });
+}
+
+// ---------------------------------------------------------------------------
+// Altas de cuenta desde una app SECUNDARIA: así no se sustituye la sesión del
+// administrador que está firmando el alta. La persistencia es en memoria para
+// no tocar la sesión principal guardada en el navegador.
+// ---------------------------------------------------------------------------
+let authSecundaria = null;
+
+function obtenerAuthSecundaria() {
+  if (!isFirebaseConfigured || !firebaseConfig.apiKey) return null;
+  if (authSecundaria) return authSecundaria;
+  try {
+    const existente = getApps().find((a) => a.name === 'pan-sinai-operaciones');
+    const app2 = existente || initializeApp(firebaseConfig, 'pan-sinai-operaciones');
+    authSecundaria = initializeAuth(app2, { persistence: inMemoryPersistence });
+  } catch (e) {
+    console.warn('[auth] no se pudo abrir la app secundaria:', e?.code || e?.message || e);
+    return null;
+  }
+  return authSecundaria;
+}
+
+// Crea la cuenta de acceso de un usuario. Devuelve { uid, email } o { uid: null, error }.
+export async function crearCuentaAuth(email, password) {
+  const secundaria = obtenerAuthSecundaria();
+  if (!secundaria) return { uid: null, email, error: 'sin-firebase' };
+  try {
+    const cred = await createUserWithEmailAndPassword(secundaria, String(email), String(password));
+    return { uid: cred.user.uid, email: String(email) };
+  } catch (e) {
+    const codigo = e?.code || '';
+    if (codigo === 'auth/email-already-in-use') return { uid: null, email, error: 'ocupada' };
+    return { uid: null, email, error: codigo || String(e?.message) };
+  }
+}
+
+// Crea (o reemplaza) la cuenta de un usuario: intenta su correo principal y,
+// si está ocupado por una contraseña que ya no conocemos, usa un correo de
+// respaldo (base-2, base-3, …) que queda guardado en emailAuth.
+export async function crearCuentaParaUsuario(usuario, password) {
+  const principal = emailDeSesion(usuario);
+  const primerIntento = await crearCuentaAuth(principal, password);
+  if (primerIntento.uid) return primerIntento;
+  if (primerIntento.error !== 'ocupada') return primerIntento;
+
+  const [base, dominio = 'pansinai.com'] = principal.split('@');
+  for (let n = 2; n <= 9; n++) {
+    const respaldo = `${base}-${n}@${dominio}`;
+    const intento = await crearCuentaAuth(respaldo, password);
+    if (intento.uid) return intento;
+    if (intento.error !== 'ocupada') return intento;
+  }
+  return { uid: null, email: principal, error: 'auth/email-already-in-use' };
 }
 
 async function abrirSesionRespaldo(email, clave) {

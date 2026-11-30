@@ -15,7 +15,10 @@ rules_version = '2';
 // ESCRIBIR exige cuenta real de email y contraseña: la sesión anónima no
 // modifica nada.
 //
-// Las contraseñas se guardan como hash bcrypt ($2b$…) y así se exigen abajo.
+// FASE 3 — SIN CONTRASEÑAS EN FIRESTORE: la contraseña vive sólo en
+// Firebase Auth y ya no se escribe en los documentos. El campo password se
+// tolera únicamente si viene un hash bcrypt legado de antes de migrar los
+// accesos (se elimina con "Preparar accesos").
 // ============================================================================
 
 service cloud.firestore {
@@ -75,20 +78,23 @@ service cloud.firestore {
 
     // ------------------------------------------------------------------
     // 1) USUARIOS Y MECÁNICOS — colección "usuarios" (id = id del usuario)
-    //    Escrituras: alta, edición, activar/inactivar, migración de roles
-    //    y zonas, y baja. Siempre se manda el registro completo.
+    //    Escrituras: alta, edición, activar/inactivar, preparación de
+    //    accesos y baja. Siempre se manda el registro completo.
+    //    El campo password ya no es obligatorio: la contraseña vive en
+    //    Firebase Auth. Sólo se acepta si trae un hash bcrypt legado.
     // ------------------------------------------------------------------
     match /usuarios/{uid} {
       allow read: if enSesion();
 
       allow create, update: if cuentaReal() &&
           request.resource.data.keys().hasAll([
-            'id', 'nombre', 'password', 'rol', 'activo',
+            'id', 'nombre', 'rol', 'activo',
             'departamento', 'rutas'
           ])
           && request.resource.data.id == uid
           && textoNoVacio(request.resource.data.nombre, 200)
-          && request.resource.data.password.matches('^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$')
+          && (!('password' in request.resource.data)
+              || request.resource.data.password.matches('^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$'))
           && request.resource.data.rol in ['admin', 'encargado', 'mecanico', 'superadmin']
           && request.resource.data.activo is bool
           && texto(request.resource.data.departamento, 80)

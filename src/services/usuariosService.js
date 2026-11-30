@@ -1,8 +1,8 @@
 import { crearRepositorio } from '../firebase/repositorio';
-import { isFirebaseConfigured, db } from '../firebase/config';
-import { doc, setDoc } from 'firebase/firestore';
+import { isFirebaseConfigured } from '../firebase/config';
 import { registrarBitacora, TIPOS_BITACORA } from './bitacoraService';
-import { validarPassword, generarPasswordTemporal, hashPassword, esHashBcrypt } from '../utils/passwords';
+import { validarPassword, generarPasswordTemporal, hashPassword } from '../utils/passwords';
+import { crearCuentaParaUsuario, emailDeSesion } from './authFirebase';
 
 export const ROL_SUPER_ADMIN = 'superadmin';
 
@@ -216,10 +216,8 @@ export async function crearCuentaSoporte({ nombre = 'admin', password, por = '' 
     throw new Error(`Ya existe un usuario registrado con el nombre "${nombreNorm}".`);
   }
 
-  const usuario = {
-    id: 'user-soporte',
+  const datos = {
     nombre: nombreNorm,
-    password: hashPassword(passNorm),
     rol: ROL_SUPER_ADMIN,
     cargo: 'Soporte y mantenimiento de la aplicación',
     telefono: '',
@@ -232,11 +230,25 @@ export async function crearCuentaSoporte({ nombre = 'admin', password, por = '' 
     creadaPor: por || 'Consola de soporte',
   };
 
+  let usuario;
   if (isFirebaseConfigured) {
+    // La cuenta de acceso se crea en Firebase Auth y su uid se convierte en
+    // el id del documento (así las reglas pueden leer el rol con get()).
+    const cuenta = await crearCuentaParaUsuario({ id: 'user-soporte' }, passNorm);
+    if (!cuenta.uid) {
+      throw new Error(
+        cuenta.error === 'ocupada'
+          ? 'No se pudo crear la cuenta de soporte: el correo de acceso ya está en uso.'
+          : `No se pudo crear la cuenta de acceso (${cuenta.error}). Intente de nuevo.`
+      );
+    }
+    usuario = { id: cuenta.uid, uid: cuenta.uid, emailAuth: cuenta.email, ...datos };
     const guardado = await repoUsuarios.persistirUno(usuario);
     if (!guardado) {
       throw new Error('Firestore rechazó la cuenta de soporte: revisa las reglas (rol "superadmin") y vuelve a intentarlo.');
     }
+  } else {
+    usuario = { id: 'user-soporte', password: hashPassword(passNorm), ...datos };
   }
 
   const lista = obtenerUsuarios();
@@ -252,19 +264,20 @@ export async function crearCuentaSoporte({ nombre = 'admin', password, por = '' 
   return usuario;
 }
 
-export function agregarUsuario(nuevoUsuario) {
+export async function agregarUsuario(nuevoUsuario) {
   if (!nuevoUsuario) {
     throw new Error('No se proporcionaron datos para el usuario.');
   }
 
-  const nombreNorm = (nuevoUsuario.nombre || '').trim();
+  const { password: passwordCruda, ...datosEntrada } = nuevoUsuario;
+  const nombreNorm = (datosEntrada.nombre || '').trim();
   if (!nombreNorm || nombreNorm.length < 3) {
     throw new Error('El nombre completo es obligatorio y debe tener al menos 3 caracteres.');
   }
 
   // Si no se indicó contraseña, se genera una aleatoria que sólo se muestra
   // una vez al administrador: nunca existe una contraseña compartida fija.
-  const passwordSolicitada = (nuevoUsuario.password || '').trim();
+  const passwordSolicitada = String(passwordCruda || '').trim();
   const passwordGenerada = !passwordSolicitada;
   const passwordNorm = passwordSolicitada || generarPasswordTemporal();
   const errorPassword = validarPassword(passwordNorm);
@@ -272,8 +285,8 @@ export function agregarUsuario(nuevoUsuario) {
     throw new Error(errorPassword);
   }
 
-  const rolValido = ['mecanico', 'encargado', 'admin'].includes(nuevoUsuario.rol)
-    ? nuevoUsuario.rol
+  const rolValido = ['mecanico', 'encargado', 'admin'].includes(datosEntrada.rol)
+    ? datosEntrada.rol
     : 'mecanico';
 
   const usuarios = obtenerUsuarios();
@@ -283,24 +296,48 @@ export function agregarUsuario(nuevoUsuario) {
     throw new Error(`Ya existe un usuario registrado con el nombre "${nombreNorm}".`);
   }
 
-  const id = 'user-' + Date.now().toString(36);
+  const idProvisional = 'user-' + Date.now().toString(36);
+
+  // Con Firebase primero se crea la cuenta de acceso y su uid se convierte en
+  // el id del documento; sin Firebase se conserva el hash local (modo offline).
+  let cuenta = null;
+  if (isFirebaseConfigured) {
+    cuenta = await crearCuentaParaUsuario(
+      { id: idProvisional, email: String(datosEntrada.email || '').trim() },
+      passwordNorm
+    );
+    if (!cuenta.uid) {
+      throw new Error(
+        cuenta.error === 'ocupada'
+          ? 'No se pudo crear la cuenta de acceso: el correo ya está en uso por otra cuenta.'
+          : `No se pudo crear la cuenta de acceso (${cuenta.error}). Intente de nuevo.`
+      );
+    }
+  }
+
   const usuario = {
-    id,
+    id: cuenta ? cuenta.uid : idProvisional,
     activo: true,
-    ...nuevoUsuario,
+    ...datosEntrada,
     nombre: nombreNorm,
-    password: hashPassword(passwordNorm),
-    debeCambiarPassword: true, 
+    debeCambiarPassword: true,
     rol: rolValido,
-    cargo: (nuevoUsuario.cargo || '').trim(),
-    telefono: (nuevoUsuario.telefono || '').trim(),
-    departamento: (nuevoUsuario.departamento || '').trim(),
-    rutas: Array.isArray(nuevoUsuario.rutas) ? nuevoUsuario.rutas : []
+    cargo: (datosEntrada.cargo || '').trim(),
+    telefono: (datosEntrada.telefono || '').trim(),
+    departamento: (datosEntrada.departamento || '').trim(),
+    rutas: Array.isArray(datosEntrada.rutas) ? datosEntrada.rutas : [],
+    ...(cuenta
+      ? { uid: cuenta.uid, emailAuth: cuenta.email }
+      : { password: hashPassword(passwordNorm) }),
   };
+
+  const guardado = await repoUsuarios.persistirUno(usuario);
+  if (isFirebaseConfigured && !guardado) {
+    throw new Error('Firestore rechazó el nuevo usuario. Verifique sus permisos e intente de nuevo.');
+  }
 
   usuarios.push(usuario);
   guardarUsuarios(usuarios);
-  repoUsuarios.persistirUno(usuario);
   registrarBitacora({
     tipo: TIPOS_BITACORA.USUARIO,
     accion: 'crear',
@@ -310,46 +347,82 @@ export function agregarUsuario(nuevoUsuario) {
   return { usuario, passwordTemporal: passwordGenerada ? passwordNorm : null };
 }
 
-export function actualizarUsuario(id, datos) {
+export async function actualizarUsuario(id, datos) {
   const usuarios = obtenerUsuarios();
   const index = usuarios.findIndex(u => u.id === id);
-  if (index !== -1) {
-    if (esSuperAdmin(usuarios[index])) {
-      throw new Error('La cuenta de soporte no se puede editar desde Personal.');
+  if (index === -1) return null;
+  if (esSuperAdmin(usuarios[index])) {
+    throw new Error('La cuenta de soporte no se puede editar desde Personal.');
+  }
+
+  const { password: passwordCruda, ...cambios } = datos;
+  if (cambios.nombre !== undefined) {
+    const nombreNorm = cambios.nombre.trim();
+    if (!nombreNorm || nombreNorm.length < 3) {
+      throw new Error('El nombre completo debe tener al menos 3 caracteres.');
     }
-    if (datos.nombre !== undefined) {
-      const nombreNorm = datos.nombre.trim();
-      if (!nombreNorm || nombreNorm.length < 3) {
-        throw new Error('El nombre completo debe tener al menos 3 caracteres.');
-      }
-      const dup = usuarios.some(u => u.id !== id && u.nombre.trim().toLowerCase() === nombreNorm.toLowerCase());
-      if (dup) {
-        throw new Error(`Ya existe otro usuario con el nombre "${nombreNorm}".`);
-      }
-      datos.nombre = nombreNorm;
+    const dup = usuarios.some(u => u.id !== id && u.nombre.trim().toLowerCase() === nombreNorm.toLowerCase());
+    if (dup) {
+      throw new Error(`Ya existe otro usuario con el nombre "${nombreNorm}".`);
     }
-    if (datos.password !== undefined) {
-      const passNorm = datos.password.trim();
-      const errorPassword = validarPassword(passNorm);
-      if (errorPassword) {
-        throw new Error(errorPassword);
-      }
-      datos.password = passNorm;
+    cambios.nombre = nombreNorm;
+  }
+
+  const actual = usuarios[index];
+  const passwordNueva = String(passwordCruda ?? '').trim();
+  let registro = { ...actual, ...cambios };
+
+  if (passwordNueva) {
+    const errorPassword = validarPassword(passwordNueva);
+    if (errorPassword) {
+      throw new Error(errorPassword);
     }
 
-    usuarios[index] = { ...usuarios[index], ...datos };
-    guardarUsuarios(usuarios);
-    repoUsuarios.persistirUno(usuarios[index]); 
-    const { password: _pass, ...seguro } = datos;
-    registrarBitacora({
-      tipo: TIPOS_BITACORA.USUARIO,
-      accion: 'editar',
-      detalle: `Editó el usuario "${usuarios[index].nombre}"`,
-      datos: { id, campos: Object.keys(seguro) },
-    });
-    return usuarios[index];
+    if (isFirebaseConfigured) {
+      // Cambiar la contraseña es crear (o reemplazar) la cuenta de acceso en
+      // Firebase Auth; el hash local ya no participa y el documento se
+      // reindexa con el uid de la cuenta nueva.
+      const cuenta = await crearCuentaParaUsuario(actual, passwordNueva);
+      if (!cuenta.uid) {
+        throw new Error(
+          cuenta.error === 'ocupada'
+            ? 'No se pudo crear la nueva cuenta de acceso: todas las identidades están en uso. Contacte con soporte.'
+            : `No se pudo crear la nueva cuenta de acceso (${cuenta.error}). Intente de nuevo.`
+        );
+      }
+      registro = {
+        ...registro,
+        id: cuenta.uid,
+        uid: cuenta.uid,
+        emailAuth: cuenta.email,
+        debeCambiarPassword: false,
+        passwordActualizadaEn: new Date().toISOString(),
+      };
+      delete registro.password;
+    } else {
+      registro = {
+        ...registro,
+        password: hashPassword(passwordNueva),
+        debeCambiarPassword: false,
+        passwordActualizadaEn: new Date().toISOString(),
+      };
+    }
   }
-  return null;
+
+  const guardado = await repoUsuarios.persistirCambiandoId(registro, id);
+  if (isFirebaseConfigured && !guardado) {
+    throw new Error('Firestore rechazó los cambios del usuario. Intente de nuevo.');
+  }
+
+  usuarios[index] = registro;
+  guardarUsuarios(usuarios);
+  registrarBitacora({
+    tipo: TIPOS_BITACORA.USUARIO,
+    accion: 'editar',
+    detalle: `Editó el usuario "${registro.nombre}"`,
+    datos: { id: registro.id, campos: Object.keys(cambios) },
+  });
+  return registro;
 }
 
 export function eliminarUsuario(id, motivo = '') {
@@ -390,7 +463,7 @@ export function alternarEstadoUsuario(id) {
   return null;
 }
 
-export function reiniciarPassword(id, { por = '' } = {}) {
+export async function reiniciarPassword(id, { por = '' } = {}) {
   const usuarios = obtenerUsuarios();
   const index = usuarios.findIndex(u => u.id === id);
   if (index === -1) {
@@ -400,35 +473,64 @@ export function reiniciarPassword(id, { por = '' } = {}) {
     throw new Error('La cuenta de soporte no permite reiniciar la contraseña.');
   }
 
+  const actual = usuarios[index];
   const temporal = generarPasswordTemporal();
-  usuarios[index] = {
-    ...usuarios[index],
-    password: hashPassword(temporal),
+
+  const cambios = {
     debeCambiarPassword: true,
     passwordActualizadaEn: new Date().toISOString(),
     passwordReiniciadaPor: por || 'Administración',
   };
 
+  let cuenta = null;
+  if (isFirebaseConfigured) {
+    // Se crea una cuenta de acceso con la contraseña temporal (respetando el
+    // correo principal y los respaldos) y el documento se reindexa con su uid.
+    cuenta = await crearCuentaParaUsuario(actual, temporal);
+    if (!cuenta.uid) {
+      throw new Error(
+        cuenta.error === 'ocupada'
+          ? 'No se pudo generar la cuenta de acceso: todas las identidades están en uso. Contacte con soporte.'
+          : `No se pudo generar la cuenta de acceso (${cuenta.error}). Intente de nuevo.`
+      );
+    }
+    cambios.uid = cuenta.uid;
+    cambios.emailAuth = cuenta.email;
+  } else {
+    cambios.password = hashPassword(temporal);
+  }
+
+  const registro = { ...actual, ...cambios };
+  if (cuenta) {
+    registro.id = cuenta.uid;
+    delete registro.password;
+  }
+
+  const guardado = await repoUsuarios.persistirCambiandoId(registro, id);
+  if (isFirebaseConfigured && !guardado) {
+    throw new Error('Firestore rechazó el reinicio de contraseña. Intente de nuevo.');
+  }
+
+  usuarios[index] = registro;
   guardarUsuarios(usuarios);
-  repoUsuarios.persistirUno(usuarios[index]); 
 
   registrarBitacora({
     tipo: TIPOS_BITACORA.USUARIO,
     accion: 'reiniciar-password',
-    detalle: `Reinició la contraseña de "${usuarios[index].nombre}" y le exigió cambiarla al ingresar`,
+    detalle: `Reinició la contraseña de "${registro.nombre}" y le exigió cambiarla al ingresar`,
     datos: {
-      id,
-      nombre: usuarios[index].nombre,
-      rol: usuarios[index].rol,
+      id: registro.id,
+      nombre: registro.nombre,
+      rol: registro.rol,
       por: por || 'Administración',
       debeCambiarPassword: true,
     },
   });
 
-  return { temporal, usuario: usuarios[index] };
+  return { temporal, usuario: registro };
 }
 
-export function cambiarPassword(id, nuevaPassword) {
+export async function cambiarPassword(id, nuevaPassword) {
   const passwordNorm = String(nuevaPassword ?? '').trim();
   const errorPassword = validarPassword(passwordNorm);
   if (errorPassword) {
@@ -441,58 +543,125 @@ export function cambiarPassword(id, nuevaPassword) {
     throw new Error('No se encontró el usuario para cambiar la contraseña.');
   }
 
-  usuarios[index] = {
+  const registro = {
     ...usuarios[index],
-    password: hashPassword(passwordNorm),
     debeCambiarPassword: false,
     passwordActualizadaEn: new Date().toISOString(),
   };
+  if (isFirebaseConfigured) {
+    // La contraseña vive sólo en Firebase Auth (ya se sincronizó antes de
+    // llegar aquí); el hash legado se elimina del documento.
+    delete registro.password;
+  } else {
+    registro.password = hashPassword(passwordNorm);
+  }
 
+  const guardado = await repoUsuarios.persistirUno(registro);
+  if (isFirebaseConfigured && !guardado) {
+    throw new Error('Firestore rechazó el cambio de contraseña. Intente de nuevo.');
+  }
+
+  usuarios[index] = registro;
   guardarUsuarios(usuarios);
-  repoUsuarios.persistirUno(usuarios[index]); 
 
   registrarBitacora({
     tipo: TIPOS_BITACORA.USUARIO,
     accion: 'cambiar-password',
     detalle: `Cambió su contraseña de acceso`,
-    datos: { id, nombre: usuarios[index].nombre, rol: usuarios[index].rol },
+    datos: { id: registro.id, nombre: registro.nombre, rol: registro.rol },
   });
 
-  return usuarios[index];
+  return registro;
 }
 
-export async function migrarPasswordsAHash() {
-  const usuarios = obtenerUsuarios();
-  const pendientes = usuarios.filter((u) => u && u.password && !esHashBcrypt(u.password));
-  if (pendientes.length === 0) {
-    return { migrados: 0, total: usuarios.length, fallos: 0 };
+// ---------------------------------------------------------------------------
+// PREPARAR ACCESOS — migración a cuentas de Firebase Auth
+// ---------------------------------------------------------------------------
+// Para cada usuario:
+//   1) si aún no tiene cuenta de acceso, se crea con una contraseña temporal
+//      única (nunca compartida);
+//   2) si no tiene correo de acceso documentado, se registra el que usó su
+//      cuenta (el id antiguo como correo);
+//   3) el documento se reindexa con id = uid, que es como las reglas de rol
+//      leerán el usuario con get(/usuarios/{uid});
+//   4) se elimina el campo password: la contraseña sólo vive en Firebase Auth.
+// Es idempotente: puede ejecutarse de nuevo sin efectos adversos.
+export async function prepararAccesos({ por = '' } = {}) {
+  if (!isFirebaseConfigured) {
+    throw new Error('Esta herramienta sólo funciona con Firebase configurado.');
   }
 
-  const resultados = await Promise.allSettled(
-    pendientes.map((u) => {
-      const hash = hashPassword(u.password);
-      if (!isFirebaseConfigured || !db) return Promise.resolve({ id: u.id, hash });
-      return setDoc(doc(db, 'usuarios', String(u.id)), { password: hash }, { merge: true }).then(
-        () => ({ id: u.id, hash })
-      );
-    })
-  );
+  // Nunca se migra con datos locales: primero se confirma que Firestore
+  // responde y que ésta es la fuente vigente.
+  const hidratacion = await hidratarUsuarios();
+  if (!hidratacion || ['local', 'error', 'local-modificado'].includes(hidratacion.origen)) {
+    throw new Error(
+      'No se pudieron leer los usuarios desde Firestore; no se hará ningún cambio con datos locales.'
+    );
+  }
 
-  const exitos = new Map();
-  resultados.forEach((resultado, i) => {
-    if (resultado.status === 'fulfilled') exitos.set(pendientes[i].id, resultado.value.hash);
+  const usuarios = obtenerUsuarios();
+  const resultados = [];
+  const listaFinal = [];
+
+  for (const u of usuarios) {
+    const registro = { ...u };
+    const idViejo = registro.id;
+    let password = '';
+
+    try {
+      if (!registro.uid) {
+        password = generarPasswordTemporal();
+        const cuenta = await crearCuentaParaUsuario(registro, password);
+        if (!cuenta.uid) {
+          throw new Error(`no se pudo crear la cuenta (${cuenta.error})`);
+        }
+        registro.uid = cuenta.uid;
+        registro.emailAuth = cuenta.email;
+        registro.debeCambiarPassword = true;
+      } else if (!registro.emailAuth && !registro.email) {
+        // Su cuenta se creó con el id antiguo como correo de acceso.
+        registro.emailAuth = emailDeSesion({ id: idViejo });
+      }
+
+      registro.id = registro.uid;
+      delete registro.password;
+
+      const guardado = await repoUsuarios.persistirCambiandoId(registro, idViejo);
+      if (!guardado) {
+        throw new Error('Firestore rechazó el registro');
+      }
+
+      listaFinal.push(registro);
+      resultados.push({
+        nombre: registro.nombre,
+        rol: registro.rol,
+        estado: password ? 'cuenta-creada' : 'reindexado',
+        password,
+      });
+    } catch (e) {
+      // Se conserva el usuario tal cual para poder reintentar después.
+      listaFinal.push(u);
+      resultados.push({
+        nombre: registro.nombre,
+        rol: registro.rol,
+        estado: 'error',
+        password: '',
+        detalle: e?.message || String(e),
+      });
+    }
+  }
+
+  guardarUsuarios(listaFinal);
+
+  const creadas = resultados.filter((r) => r.estado === 'cuenta-creada').length;
+  const errores = resultados.filter((r) => r.estado === 'error').length;
+  registrarBitacora({
+    tipo: TIPOS_BITACORA.USUARIO,
+    accion: 'preparar-accesos',
+    detalle: `Preparó ${resultados.length} acceso(s): ${creadas} cuenta(s) creada(s), ${errores} error(es)`,
+    datos: { total: resultados.length, creadas, errores, por: por || 'Administración' },
   });
 
-  if (exitos.size > 0) {
-    const lista = usuarios.map((u) => (exitos.has(u.id) ? { ...u, password: exitos.get(u.id) } : u));
-    guardarUsuarios(lista);
-    registrarBitacora({
-      tipo: TIPOS_BITACORA.USUARIO,
-      accion: 'migrar-passwords',
-      detalle: `Migró ${exitos.size} contraseña(s) al formato seguro (hash)`,
-      datos: { migrados: exitos.size, pendientes: pendientes.length - exitos.size },
-    });
-  }
-
-  return { migrados: exitos.size, total: usuarios.length, fallos: pendientes.length - exitos.size };
+  return resultados;
 }

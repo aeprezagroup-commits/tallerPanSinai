@@ -21,7 +21,7 @@ export default function CambioPasswordObligatorio() {
     { ok: /[^A-Za-z0-9ÁÉÍÓÚÑÜáéíóúñü]/.test(nueva), texto: 'Al menos un carácter especial (! # $ % *)' },
   ];
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -37,7 +37,7 @@ export default function CambioPasswordObligatorio() {
 
     setGuardando(true);
     try {
-      actualizarPasswordPropia(nueva);
+      await actualizarPasswordPropia(nueva);
       addToast('Contraseña actualizada. Ya puedes usar el sistema.', 'success');
     } catch (err) {
       setError(err.message || 'No se pudo cambiar la contraseña.');
