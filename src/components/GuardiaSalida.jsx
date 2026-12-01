@@ -80,25 +80,20 @@ export default function GuardiaSalida() {
       });
       dialogoAbiertoRef.current = false;
 
-      // Se compensa desde la posición REAL en la que quedó el historial
-      // (idx en el que se abrió el diálogo): si el usuario ya avanzó o
-      // retrocedió mientras decidía, el delta evita saltarse páginas.
-      const idxActual = window.history.state?.idx ?? 0;
+      // Cancelar: se vuelve a la entrada de respaldo (go(1)) para
+      // conservar la barrera que hace que el siguiente "Atrás" pregunte
+      // antes de salir. Si no hay entrada forward, no hace nada. Ese pop
+      // se ignora solo: su estado lleva __protegidoSalida.
       if (!salir) {
-        // Cancelar: si el pop inicial dejó el formulario en la entrada
-        // original, se vuelve a la de respaldo (go(1)) para conservar la
-        // barrera que hace que el siguiente "Atrás" pregunte antes de
-        // salir. Ese pop se ignora solo: su estado lleva __protegidoSalida.
-        if (idxActual === idx) window.history.go(1);
+        window.history.go(1);
         return;
       }
-      const destino = idx - 1;
-      const delta = destino - idxActual;
-      if (delta === 0) return;
-      if (destino < 0) {
-        // No hay entrada anterior (deep link): no se puede volver; se
-        // sale con navegación completa. Se silencia el aviso del
-        // navegador porque el usuario ya confirmó "Sí, salir".
+      // Salir. Con sólo 2 entradas (original + respaldo) no hay página
+      // anterior real (deep link): go(-1) no haría nada y el usuario
+      // quedaría atrapado; se sale con navegación completa. Con más
+      // entradas se retrocede una (dos si el usuario quedó en el
+      // respaldo durante el diálogo).
+      if (window.history.length <= 2) {
         const suciosPrevios = window.__formulariosSucios || 0;
         window.__formulariosSucios = 0;
         try {
@@ -108,8 +103,9 @@ export default function GuardiaSalida() {
         }
         return;
       }
+      const enRespaldo = Boolean(window.history.state?.__protegidoSalida);
       window.__popTransaccion = true;
-      window.history.go(delta);
+      window.history.go(enRespaldo ? -2 : -1);
     };
 
     window.addEventListener('popstate', onPop);
