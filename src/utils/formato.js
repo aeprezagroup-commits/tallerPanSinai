@@ -62,6 +62,15 @@ export function filtrarCantidad(v) {
   return limpio.slice(0, i + 1) + limpio.slice(i + 1).replace(/\./g, '');
 }
 
+// Montos de dinero: sólo dígitos, un solo punto decimal y máximo 2 decimales.
+// Sin letras, signos ni caracteres especiales.
+export function soloDinero(v) {
+  const limpio = String(v ?? '').replace(/[^\d.]/g, '');
+  const i = limpio.indexOf('.');
+  if (i === -1) return limpio;
+  return limpio.slice(0, i + 1) + limpio.slice(i + 1).replace(/\./g, '').slice(0, 2);
+}
+
 export function formatearTelefono(tel) {
   const crudo = String(tel ?? '').trim();
   if (!crudo) return '';

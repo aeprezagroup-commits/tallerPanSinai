@@ -13,6 +13,7 @@ import { obtenerFlotaVehiculos, centroCostoPorDepartamento, opcionesCatalogo } f
 import { escucharOrdenes, formatoOT } from '../firebase/ordenesService';
 import { useToast } from '../components/ToastContext';
 import { descargarCSV } from '../utils/exportaciones';
+import { soloDinero } from '../utils/formato';
 import ModalPortal from '../components/ModalPortal';
 import useDatosSinGuardar from '../hooks/useDatosSinGuardar';
 
@@ -301,8 +302,12 @@ export default function Gastos() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    // Campos numéricos: sólo dígitos y un punto decimal (máx. 2).
+    const valorFiltrado = (name === 'monto' || name === 'descuento' || name === 'cantidad')
+      ? soloDinero(value)
+      : value;
     setForm(prev => {
-      const next = { ...prev, [name]: value };
+      const next = { ...prev, [name]: valorFiltrado };
       if (name === 'unidad') {
         const veh = catalogo.get(normPlaca(value));
         if (veh && !next.centroCosto) {
@@ -933,7 +938,7 @@ export default function Gastos() {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: 12, marginTop: 12 }}>
                     <div className="form-group" style={{ gap: 4, marginBottom: 0 }}>
                       <label className="form-label">Cantidad</label>
-                      <input name="cantidad" value={form.cantidad} onChange={handleChange} className="form-input" placeholder="Cantidad" />
+                      <input name="cantidad" value={form.cantidad} onChange={handleChange} className="form-input" placeholder="Cantidad" inputMode="decimal" />
                     </div>
                     {!esAlmacen && (
                       <div className="form-group" style={{ gap: 4, marginBottom: 0 }}>

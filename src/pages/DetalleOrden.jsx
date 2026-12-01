@@ -24,7 +24,7 @@ import { puedeVerOrden, puedeModificarOrden, ordenCompleta, puedeReactivarOrden,
 import { obtenerMecanicosActivos } from '../services/usuariosService';
 import { DEPARTAMENTOS_EL_SALVADOR, RUTAS_PREDETERMINADAS, ANIOS_VEHICULO, opcionesCatalogo } from '../services/vehiculosService';
 import { opcionesArea } from '../constants/areas';
-import { formatearDinero, formatearMiles, formatoKmEntrada, soloDigitos, filtrarVIN, validarVIN } from '../utils/formato';
+import { formatearDinero, formatearMiles, formatoKmEntrada, soloDigitos, filtrarVIN, validarVIN, soloDinero } from '../utils/formato';
 import StatusBadge from '../components/StatusBadge';
 import InspectionCertificateModal from '../components/InspectionCertificateModal';
 import FinalizacionOrdenModal from '../components/FinalizacionOrdenModal';
@@ -279,7 +279,9 @@ export default function DetalleOrden() {
   }));
   const cambiarDoc = (i, campo, valor) => setFormEdit(prev => ({
     ...prev,
-    facturas: docsForm.map((d, j) => (j === i ? { ...d, [campo]: valor } : d))
+    facturas: docsForm.map((d, j) => (j === i
+      ? { ...d, [campo]: campo === 'total' ? soloDinero(valor) : valor }
+      : d))
   }));
   const quitarDoc = (i) => setFormEdit(prev => ({
     ...prev,
