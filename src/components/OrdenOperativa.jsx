@@ -527,7 +527,7 @@ export default function OrdenOperativa({ orden, todasLasOrdenes = [], mecanicos 
             {esColaRecepcion(orden)
               ? <span style={{ color: 'var(--color-accent)', fontWeight: 700 }}>Pendiente de asignación en recepción</span>
               : <>
-                <strong>{orden.mecanicoAsignado === currentUser.nombre ? 'Tú eres el responsable' : `Responsable: ${orden.mecanicoAsignado || 'Sin asignar'}`}</strong>
+                <strong>{orden.mecanicoAsignado === currentUser?.nombre ? 'Tú eres el responsable' : `Responsable: ${orden.mecanicoAsignado || 'Sin asignar'}`}</strong>
                 {slotsApoyo.filter(Boolean).length > 0 ? (
                   <span style={{ color: 'var(--color-text-muted)' }}> • Apoyo: {slotsApoyo.filter(Boolean).join(', ')}</span>
                 ) : null}

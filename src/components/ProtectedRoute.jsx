@@ -1,8 +1,9 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import AccesoDenegado from './AccesoDenegado';
 
 export default function ProtectedRoute({ allowedRoles = [], onlyRoles, children, redirectTo = '/' }) {
-  const { isAdmin, isEncargado, isMecanico, isSuperAdmin } = useAuth();
+  const { currentUser, isAdmin, isEncargado, isMecanico, isSuperAdmin } = useAuth();
   const role = isSuperAdmin
     ? 'superadmin'
     : isAdmin
@@ -14,6 +15,9 @@ export default function ProtectedRoute({ allowedRoles = [], onlyRoles, children,
           : null;
 
   if (!role) {
+    // M10: con sesión pero rol no reconocido no se redirige (rompe el
+    // bucle /login → /inicio → /login); sin sesión, al login.
+    if (currentUser) return <AccesoDenegado />;
     return <Navigate to="/login" replace />;
   }
 

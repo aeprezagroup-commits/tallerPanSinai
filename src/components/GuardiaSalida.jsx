@@ -14,7 +14,6 @@ export default function GuardiaSalida() {
   const { currentUser } = useAuth();
   const { confirm } = useToast();
 
-  const ignorarPopsRef = useRef(false);
   const dialogoAbiertoRef = useRef(false);
   const ultimoIdxRef = useRef(null);
   const confirmRef = useRef(confirm);
@@ -42,19 +41,32 @@ export default function GuardiaSalida() {
         window.__popSilencioso = false;
         return;
       }
+      // Pop originado por una corrección propia de este guard
+      // (go(delta) tras el diálogo): sólo se consume la bandera y se
+      // actualiza el índice. Nunca se libera por timeout (M4).
+      if (window.__popTransaccion) {
+        window.__popTransaccion = false;
+        ultimoIdxRef.current = e.state?.idx ?? 0;
+        return;
+      }
 
       const idx = e.state?.idx ?? 0;
       const haciaAdelante = ultimoIdxRef.current !== null && idx > ultimoIdxRef.current;
       ultimoIdxRef.current = idx;
 
-      if (ignorarPopsRef.current) {
-        ignorarPopsRef.current = false;
+      // Diálogo abierto: un pop extra (Back rápido) se cancela
+      // reposicionando, para no perder la página ni los datos mientras
+      // el usuario decide (M2).
+      if (dialogoAbiertoRef.current) {
+        if (!haciaAdelante) {
+          window.__popTransaccion = true;
+          window.history.go(1);
+        }
         return;
       }
       // Entrada de respaldo del hook: misma ruta, no se perdió nada.
       if (e.state?.__protegidoSalida) return;
       if (haciaAdelante) return;
-      if (dialogoAbiertoRef.current) return;
       if (!hayDatosSucios()) return;
 
       dialogoAbiertoRef.current = true;
@@ -68,18 +80,28 @@ export default function GuardiaSalida() {
       });
       dialogoAbiertoRef.current = false;
 
-      ignorarPopsRef.current = true;
-      const idxEnPregunta = idx;
-      if (salir) {
-        window.history.go(-1);
-        setTimeout(() => {
-          if ((window.history.state?.idx ?? 0) === idxEnPregunta) {
-            ignorarPopsRef.current = false;
-          }
-        }, 300);
-      } else {
-        window.history.go(1);
+      // Se compensa desde la posición REAL en la que quedó el historial
+      // (idx en el que se abrió el diálogo): si el usuario ya avanzó o
+      // retrocedió mientras decidía, el delta evita saltarse páginas.
+      const idxActual = window.history.state?.idx ?? 0;
+      const destino = salir ? idx - 1 : idx;
+      const delta = destino - idxActual;
+      if (delta === 0) return;
+      if (destino < 0) {
+        // No hay entrada anterior (deep link): no se puede volver; se
+        // sale con navegación completa. Se silencia el aviso del
+        // navegador porque el usuario ya confirmó "Sí, salir".
+        const suciosPrevios = window.__formulariosSucios || 0;
+        window.__formulariosSucios = 0;
+        try {
+          window.location.assign('/');
+        } finally {
+          window.__formulariosSucios = suciosPrevios;
+        }
+        return;
       }
+      window.__popTransaccion = true;
+      window.history.go(delta);
     };
 
     window.addEventListener('popstate', onPop);

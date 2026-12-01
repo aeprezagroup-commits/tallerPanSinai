@@ -5,7 +5,6 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
-  setDoc,
   doc,
   getDocs,
   getDoc,
@@ -13,7 +12,8 @@ import {
   where,
   orderBy,
   onSnapshot,
-  serverTimestamp
+  serverTimestamp,
+  runTransaction
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './config';
 import { cabenFotosDe, PRESUPUESTO_DOC_FOTOS } from './fotosConfig';
@@ -138,11 +138,16 @@ async function siguienteNumeroOrden() {
   if (isFirebaseConfigured && db) {
     try {
       const ref = doc(db, 'contadores', ORDERS_COLLECTION);
-      const snap = await getDoc(ref);
-      const actual = Number(snap.exists() ? snap.data().valor : 0) || 0;
+      // M9: lectura + incremento en una transacción; con getDoc→setDoc
+      // planos dos usuarios a la vez podían recibir el mismo número.
+      const nuevo = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const actual = Number(snap.exists() ? snap.data().valor : 0) || 0;
+        const valor = actual + 1;
+        tx.set(ref, { valor });
+        return valor;
+      });
       contarLectura();
-      const nuevo = actual + 1;
-      await setDoc(ref, { valor: nuevo });
       contarEscritura();
       return nuevo;
     } catch (e) {

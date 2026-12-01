@@ -37,14 +37,21 @@ export default function Salida() {
   const [ordenSeleccionadaId, setOrdenSeleccionadaId] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [isCertOpen, setIsCertOpen] = useState(false);
-  const [fechaSalidaTexto] = useState(() => new Date().toLocaleString('es-SV'));
+  // M5: se refresca mientras la pantalla está abierta; antes se congelaba
+  // al montar y un cierre tardío registraba la hora de apertura.
+  const [fechaSalidaTexto, setFechaSalidaTexto] = useState(() => new Date().toLocaleString('es-SV'));
   const [vista, setVista] = useVistaGuardada('salida', 'fila');
 
   const [personaRetira, setPersonaRetira] = useState('');
   const [observacionesFinales, setObservacionesFinales] = useState('');
 
   const seleccionarUnidadSalida = (id) => {
-    if (id && id !== ordenSeleccionadaId) setPersonaRetira('');
+    if (id && id !== ordenSeleccionadaId) {
+      // M5: también se limpian las observaciones; si no, los textos
+      // escritos para un vehículo se guardan en el siguiente.
+      setPersonaRetira('');
+      setObservacionesFinales('');
+    }
     setOrdenSeleccionadaId(id);
   };
 
@@ -56,11 +63,18 @@ export default function Salida() {
   const ladoPendienteRef = useRef('');
 
   const { addToast, confirm } = useToast();
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin, isSuperAdmin } = useAuth();
   const navigate = useNavigate();
-  const conductores = obtenerConductores();
+  const [conductores] = useState(() => obtenerConductores());
 
   useDatosSinGuardar(Boolean(personaRetira.trim() || observacionesFinales.trim()), confirm);
+
+  useEffect(() => {
+    const reloj = setInterval(() => {
+      setFechaSalidaTexto(new Date().toLocaleString('es-SV'));
+    }, 30000);
+    return () => clearInterval(reloj);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = escucharOrdenes(
@@ -155,8 +169,15 @@ export default function Salida() {
   const handleCerrarOrden = async (e) => {
     e.preventDefault();
 
-    if (!ordenSeleccionadaId) {
+    // M5: se valida contra `ordenActual` (no sólo el id seleccionado):
+    // si la orden desaparece de la lista por una actualización remota,
+    // el formulario no debe operar con una unidad inexistente.
+    if (!ordenActual) {
       addToast('Por favor selecciona una orden de trabajo', 'warning');
+      return;
+    }
+    if (ordenActual.estado !== 'listo_entrega') {
+      addToast('Sólo se pueden cerrar unidades en estado "Listo para Entrega".', 'warning');
       return;
     }
 
@@ -169,7 +190,7 @@ export default function Salida() {
 
     const confirmado = await confirm({
       title: '¿Confirmar entrega y cierre de orden?',
-      message: `Se cerrará la orden de "${ordenActual?.placa || ''}" y quedará registrada como entregada a "${personaRetira.trim()}".`,
+      message: `Se cerrará la orden de "${ordenActual.placa || ''}" y quedará registrada como entregada a "${personaRetira.trim()}".`,
       confirmText: 'Sí, confirmar salida y cerrar orden',
       cancelText: 'Revisar datos',
       danger: false,
@@ -179,15 +200,17 @@ export default function Salida() {
 
     setGuardando(true);
     try {
-      await cerrarOrden(ordenSeleccionadaId, {
+      await cerrarOrden(ordenActual.id, {
         personaRetira: personaRetira.trim(),
         empleadoDespacha: entregadoPor,
         observacionesFinales: observacionesFinales.trim(),
         recomendaciones: ''
       });
 
-      addToast(`Vehículo ${ordenActual?.placa || ''} entregado. Orden cerrada.`, 'success');
-      navigate('/admin/historial');
+      addToast(`Vehículo ${ordenActual.placa || ''} entregado. Orden cerrada.`, 'success');
+      // M5: /admin/historial exige rol admin; los demás roles terminaban
+      // rebotando en /. Se navega a la vista que cada rol sí puede abrir.
+      navigate(isAdmin || isSuperAdmin ? '/admin/historial' : '/ordenes');
     } catch (err) {
       console.error(err);
       addToast('Error al cerrar la orden: ' + err.message, 'error');
@@ -458,13 +481,13 @@ export default function Salida() {
             )}
 
             <fieldset
-              disabled={!ordenSeleccionadaId}
+              disabled={!ordenActual}
               style={{
                 border: 'none',
                 padding: 0,
                 margin: 0,
-                opacity: ordenSeleccionadaId ? 1 : 0.45,
-                pointerEvents: ordenSeleccionadaId ? 'auto' : 'none',
+                opacity: ordenActual ? 1 : 0.45,
+                pointerEvents: ordenActual ? 'auto' : 'none',
                 transition: 'opacity 0.25s ease'
               }}
             >

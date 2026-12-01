@@ -156,7 +156,22 @@ export function AuthProvider({ children }) {
               if (vivo) setCurrentUser(null);
             }
           } else {
-            setCurrentUser(null);
+            // M6: Firebase no restauró la sesión (persistencia bloqueada,
+            // navegador privado, offline largo). Si la sesión local sigue
+            // coherente con el catálogo de usuarios se conserva; sólo se
+            // limpia si no hay nada válido que mantener.
+            const guardado = leerSesionLocal();
+            const usuarios = obtenerUsuarios();
+            const local = guardado
+              ? (usuarios.find((u) => u.id === guardado.id)
+                || (guardado.uid ? usuarios.find((u) => u.uid === guardado.uid) : null)
+                || (usuarios.length === 0 ? guardado : null))
+              : null;
+            if (local && local.activo !== false) {
+              if (vivo) setCurrentUser(paraMostrar(local));
+            } else {
+              setCurrentUser(null);
+            }
           }
         }
       } catch (e) {

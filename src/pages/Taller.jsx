@@ -20,7 +20,7 @@ export default function Taller() {
   const [intentoCarga, setIntentoCarga] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [ordenCertificado, setOrdenCertificado] = useState(null);
-  const [mecanicos, setMecanicos] = useState(obtenerMecanicosActivos());
+  const [mecanicos, setMecanicos] = useState(() => obtenerMecanicosActivos());
   const [mecanicoFiltro, setMecanicoFiltro] = useState('Todos');
   const [estadoFiltro, setEstadoFiltro] = useState('activos');
   const [vista, setVista] = useVistaGuardada('taller', 'fila');
@@ -78,7 +78,7 @@ export default function Taller() {
         (qDigitos && String(o.numeroOrden || '') === qDigitos);
       if (!match) return false;
     }
-    if (estadoFiltro === 'activos' && o.estado === 'entregado') return false;
+    if (estadoFiltro === 'activos' && (o.estado === 'entregado' || o.estado === 'cancelado')) return false;
     if (estadoFiltro !== 'todos' && estadoFiltro !== 'activos' && o.estado !== estadoFiltro) return false;
     if (mecanicoFiltro !== 'Todos') {
       const esAsignado = o.mecanicoAsignado === mecanicoFiltro || apoyosDeOrden(o).includes(mecanicoFiltro);
@@ -367,7 +367,7 @@ export default function Taller() {
                       color: esColaRecepcion(orden) ? 'var(--color-accent)' : 'var(--color-accent)',
                       border: `1px solid ${esColaRecepcion(orden) ? 'rgba(249,115,22,0.35)' : 'rgba(134,153,46,0.35)'}`
                     }}>
-                      {esColaRecepcion(orden) ? 'Cola de recepción' : (orden.mecanicoAsignado === currentUser.nombre ? 'Asignada a mí' : 'Apoyo asignado')}
+                      {esColaRecepcion(orden) ? 'Cola de recepción' : (orden.mecanicoAsignado === currentUser?.nombre ? 'Asignada a mí' : 'Apoyo asignado')}
                     </span>
                   )}
                 </div>

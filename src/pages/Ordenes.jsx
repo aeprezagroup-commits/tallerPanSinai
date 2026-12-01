@@ -37,18 +37,25 @@ export default function Ordenes() {
   const [filtroMecanico, setFiltroMecanico] = useState('Todos');
   const [fechaDesde, setFechaDesde] = useState('');
   const [fechaHasta, setFechaHasta] = useState('');
-  const [mecanicos] = useState(() => obtenerMecanicosActivos());
+  const [mecanicos, setMecanicos] = useState(() => obtenerMecanicosActivos());
   const [ordenCertificado, setOrdenCertificado] = useState(null);
   const [vista, setVista] = useVistaGuardada('ordenes', () => (typeof window !== 'undefined' && window.innerWidth < 900) ? 'cards' : 'tabla');
   const [ordenAbierta, setOrdenAbierta] = useState(null);
   const [visibles, setVisibles] = useState(ORDENES_POR_PAGINA);
   const [mostrarAntiguas, setMostrarAntiguas] = useState(false);
   const [filtrosPrevios, setFiltrosPrevios] = useState(null);
+  const [estadoPrevio, setEstadoPrevio] = useState(filtroEstado);
+
+  // M7: "ver órdenes antiguas" sólo se recalcula cuando cambia el filtro
+  // de estado; si no, escribir en el buscador la plegaba sola.
+  if (estadoPrevio !== filtroEstado) {
+    setEstadoPrevio(filtroEstado);
+    setMostrarAntiguas(filtroEstado === 'entregado');
+  }
 
   if (filtrosPrevios !== `${busqueda}|${filtroEstado}|${filtroArea}|${filtroMecanico}|${fechaDesde}|${fechaHasta}`) {
     setFiltrosPrevios(`${busqueda}|${filtroEstado}|${filtroArea}|${filtroMecanico}|${fechaDesde}|${fechaHasta}`);
     setVisibles(ORDENES_POR_PAGINA);
-    setMostrarAntiguas(filtroEstado === 'entregado');
   }
 
   useEffect(() => {
@@ -63,7 +70,14 @@ export default function Ordenes() {
         setLoading(false);
       }
     );
-    return () => unsubscribe();
+    // M7: refresca el selector de mecánicos al crearse/borrarse usuarios
+    // (antes quedaba desactualizado; Taller ya lo hacía).
+    const handleUsers = () => setMecanicos(obtenerMecanicosActivos());
+    window.addEventListener('pan_sinai_users_updated', handleUsers);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('pan_sinai_users_updated', handleUsers);
+    };
   }, [intentoCarga]);
 
   const ordenesFiltradas = useMemo(() => {
@@ -416,7 +430,7 @@ export default function Ordenes() {
                       color: esColaRecepcion(orden) ? 'var(--color-accent)' : 'var(--color-accent)',
                       border: `1px solid ${esColaRecepcion(orden) ? 'rgba(249,115,22,0.35)' : 'rgba(134,153,46,0.35)'}`
                     }}>
-                      {esColaRecepcion(orden) ? 'Cola de recepción' : (orden.mecanicoAsignado === currentUser.nombre ? 'Asignada a mí' : 'Apoyo asignado')}
+                      {esColaRecepcion(orden) ? 'Cola de recepción' : (orden.mecanicoAsignado === currentUser?.nombre ? 'Asignada a mí' : 'Apoyo asignado')}
                     </span>
                   )}
                 </div>

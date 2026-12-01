@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Link } from 'react-router-dom';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ToastProvider';
 import { ThemeProvider } from './context/ThemeProvider';
@@ -34,11 +34,14 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <ToastProvider>
-          <PuertaDeSeguridad>
-            <Router>
-              <ControlSesion />
-              <GuardiaSalida />
-              <ActualizadorVersion />
+          <Router>
+            <ControlSesion />
+            <GuardiaSalida />
+            <ActualizadorVersion />
+            {/* M10: la puerta vive DENTRO del Router; si se activa, sólo se
+                reemplazan las rutas y no se desmontan GuardiaSalida,
+                ControlSesion ni el historial de navegación. */}
+            <PuertaDeSeguridad>
               <Routes>
                 <Route path="/" element={<Login />} />
                 <Route path="/login" element={<Navigate to="/" replace />} />
@@ -97,13 +100,44 @@ export default function App() {
                   />
                 </Route>
 
-                <Route path="*" element={<Navigate to="/" replace />} />
+                {/* M10: 404 real en vez de rebotar a Login (con sesión
+                    Login mandaba a /inicio y el usuario nunca veía error). */}
+                <Route path="*" element={<NoEncontrada />} />
               </Routes>
-            </Router>
-          </PuertaDeSeguridad>
+            </PuertaDeSeguridad>
+          </Router>
         </ToastProvider>
       </AuthProvider>
     </ThemeProvider>
+  );
+}
+
+function NoEncontrada() {
+  const { currentUser } = useAuth();
+  const destino = currentUser ? '/inicio' : '/';
+  return (
+    <div
+      className="animate-fade-in"
+      style={{
+        minHeight: '70vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
+        textAlign: 'center',
+        padding: 24
+      }}
+    >
+      <span style={{ fontSize: 64, fontWeight: 800, lineHeight: 1 }}>404</span>
+      <h1 style={{ fontSize: 20, margin: 0 }}>Página no encontrada</h1>
+      <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', margin: 0 }}>
+        La dirección solicitada no existe o fue movida.
+      </p>
+      <Link to={destino} className="btn btn-primary" style={{ marginTop: 8 }}>
+        Volver al inicio
+      </Link>
+    </div>
   );
 }
 

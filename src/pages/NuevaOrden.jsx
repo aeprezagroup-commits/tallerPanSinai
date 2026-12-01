@@ -79,6 +79,8 @@ export default function NuevaOrden() {
   const seccionTareasRef = useRef(null);
   const seccionFotosRef = useRef(null);
   const botonGuardarRef = useRef(null);
+  const enviandoRef = useRef(false);
+  const urlPorLadoRef = useRef({});
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -198,7 +200,7 @@ export default function NuevaOrden() {
         ...prev,
         mecanicoAsignado: esMecanico
           ? (prev.mecanicoAsignado || currentUser.nombre)
-          : (prev.mecanicoAsignado === currentUser.nombre ? '' : prev.mecanicoAsignado),
+          : (prev.mecanicoAsignado === currentUser?.nombre ? '' : prev.mecanicoAsignado),
         mecanicoReceptor: esMecanico
           ? (prev.mecanicoReceptor || currentUser.nombre)
           : (prev.mecanicoReceptor === currentUser.nombre ? '' : prev.mecanicoReceptor)
@@ -306,6 +308,13 @@ export default function NuevaOrden() {
   const guardarFotoLado = (lado, file) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
+    // M4: se lleva la cuenta de las blob URLs creadas para revocarlas
+    // al quitar la foto o al desmontar el componente.
+    const previa = urlPorLadoRef.current[lado];
+    if (previa) {
+      try { URL.revokeObjectURL(previa); } catch { /* ya revocada */ }
+    }
+    urlPorLadoRef.current[lado] = url;
     setFotosLados(prev => ({ ...prev, [lado]: url }));
     setFotosLadosNuevas(prev => ({ ...prev, [lado]: file }));
   };
@@ -316,9 +325,21 @@ export default function NuevaOrden() {
   };
 
   const handleQuitarFotoLado = (lado) => {
+    const previa = urlPorLadoRef.current[lado];
+    if (previa) {
+      try { URL.revokeObjectURL(previa); } catch { /* ya revocada */ }
+      delete urlPorLadoRef.current[lado];
+    }
     setFotosLados(prev => ({ ...prev, [lado]: '' }));
     setFotosLadosNuevas(prev => ({ ...prev, [lado]: '' }));
   };
+
+  useEffect(() => () => {
+    Object.values(urlPorLadoRef.current).forEach((u) => {
+      try { URL.revokeObjectURL(u); } catch { /* ya revocada */ }
+    });
+    urlPorLadoRef.current = {};
+  }, []);
 
   const modoMantenimiento = form.tipoTrabajo === 'Mantenimiento';
   const areasArr = [...areasSeleccionadas];
@@ -553,12 +574,19 @@ export default function NuevaOrden() {
       }
     }
 
+    // M3: bloqueo síncrono de doble envío. El botón sólo se deshabilita
+    // con `loading` (después de varios await), así que un segundo clic
+    // durante la revalidación/confirmación debe cortarse aquí mismo.
+    if (enviandoRef.current) return;
+    enviandoRef.current = true;
+
     try {
       const previasFrescas = await buscarPorPlaca(form.placa);
       const abiertaFresca = previasFrescas?.find(o => ESTADOS_EN_TALLER.includes(o.estado));
       if (abiertaFresca) {
         setOrdenActiva(abiertaFresca);
         addToast(`La unidad ya tiene una orden abierta (${formatoOT(abiertaFresca)}).`, 'error');
+        enviandoRef.current = false;
         return;
       }
     } catch (err) {
@@ -573,16 +601,20 @@ export default function NuevaOrden() {
       cancelText: 'Cancelar',
       danger: false
     });
-    if (!confirmadoOrden) return;
+    if (!confirmadoOrden) {
+      enviandoRef.current = false;
+      return;
+    }
 
     setLoading(true);
     try {
       const placaLimpia = normalizarPlaca(form.placa);
       const cambiosLados = {};
       for (const lado of LADOS_VEHICULO) {
-        if (Object.prototype.hasOwnProperty.call(fotosLadosNuevas, lado)) {
-          cambiosLados[lado] = fotosLadosNuevas[lado];
-        }
+        const valor = fotosLadosNuevas[lado];
+        // M4: '' significa "quité la foto"; no se envía nada para que
+        // guardarFotosBase no borre fotos existentes de la flota.
+        if (valor) cambiosLados[lado] = valor;
       }
       if (placaLimpia && Object.keys(cambiosLados).length > 0) {
         const { errores } = await guardarFotosBase(
@@ -629,6 +661,7 @@ export default function NuevaOrden() {
       console.error(error);
       addToast('Error al crear la orden: ' + error.message, 'error');
     } finally {
+      enviandoRef.current = false;
       setLoading(false);
     }
   };
