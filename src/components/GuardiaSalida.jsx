@@ -84,7 +84,15 @@ export default function GuardiaSalida() {
       // (idx en el que se abrió el diálogo): si el usuario ya avanzó o
       // retrocedió mientras decidía, el delta evita saltarse páginas.
       const idxActual = window.history.state?.idx ?? 0;
-      const destino = salir ? idx - 1 : idx;
+      if (!salir) {
+        // Cancelar: si el pop inicial dejó el formulario en la entrada
+        // original, se vuelve a la de respaldo (go(1)) para conservar la
+        // barrera que hace que el siguiente "Atrás" pregunte antes de
+        // salir. Ese pop se ignora solo: su estado lleva __protegidoSalida.
+        if (idxActual === idx) window.history.go(1);
+        return;
+      }
+      const destino = idx - 1;
       const delta = destino - idxActual;
       if (delta === 0) return;
       if (destino < 0) {
