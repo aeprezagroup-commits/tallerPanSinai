@@ -71,6 +71,51 @@ export function soloDinero(v) {
   return limpio.slice(0, i + 1) + limpio.slice(i + 1).replace(/\./g, '').slice(0, 2);
 }
 
+// Copia texto al portapapeles y devuelve true si lo logró.
+//
+// P4: el API moderno (navigator.clipboard.writeText) falla con
+// "NotAllowedError: Write permission denied" en varios equipos y navegadores
+// controlados, y el botón quedaba sin poder copiar nada. Se añade el método
+// clásico con un textarea temporal como respaldo, que sí responde al gesto
+// del usuario. Sólo se informa el fallo si ambos intentos fallan.
+export async function copiarAlPortapapeles(texto) {
+  const valor = String(texto ?? '');
+  if (!valor) return false;
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(valor);
+      return true;
+    } catch {
+      // Se continúa con el respaldo de abajo.
+    }
+  }
+
+  let ok = false;
+  let focoPrevio = null;
+  try {
+    focoPrevio = document.activeElement;
+    const ta = document.createElement('textarea');
+    ta.value = valor;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '0';
+    ta.style.opacity = '0';
+    ta.style.fontSize = '12pt';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, valor.length);
+    ok = document.execCommand('copy');
+    ta.remove();
+    if (focoPrevio && typeof focoPrevio.focus === 'function') focoPrevio.focus();
+  } catch {
+    ok = false;
+  }
+  return ok;
+}
+
 export function formatearTelefono(tel) {
   const crudo = String(tel ?? '').trim();
   if (!crudo) return '';

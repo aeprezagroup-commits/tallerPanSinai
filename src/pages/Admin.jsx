@@ -1,7 +1,7 @@
 import BotonVolver from '../components/BotonVolver';
 import { useState, useEffect, useRef } from 'react';
 import { normalizarPlaca } from '../utils/placas';
-import { formatearTelefono, soloDigitos, filtrarVIN, validarVIN, filtrarTexto, filtrarAlfanumerico } from '../utils/formato';
+import { formatearTelefono, soloDigitos, filtrarVIN, validarVIN, filtrarTexto, filtrarAlfanumerico, copiarAlPortapapeles } from '../utils/formato';
 import { Link } from 'react-router-dom';
 import {
   TbTruck,
@@ -381,12 +381,15 @@ export default function Admin({ seccion = 'personal' }) {
 
   const copiarPasswordTemporal = async () => {
     if (!reinicioPassword?.temporal) return;
-    try {
-      await navigator.clipboard.writeText(reinicioPassword.temporal);
-      addToast('Contraseña temporal copiada', 'success');
-    } catch {
-      addToast('No se pudo copiar. Copie el texto manualmente.', 'warning');
-    }
+    // P4: se usa el helper con respaldo; el API moderno sólo está denegado
+    // en algunos equipos y antes el botón no servía para nada.
+    const copiado = await copiarAlPortapapeles(reinicioPassword.temporal);
+    addToast(
+      copiado
+        ? 'Contraseña temporal copiada'
+        : 'No se pudo copiar. Seleccione el texto y cópielo manualmente.',
+      copiado ? 'success' : 'warning'
+    );
   };
 
   const handlePrepararAccesos = async () => {
