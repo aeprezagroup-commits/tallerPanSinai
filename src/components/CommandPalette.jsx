@@ -9,6 +9,8 @@ import { obtenerFlotaVehiculos } from '../services/vehiculosService';
 import { escucharOrdenes, formatoOT } from '../firebase/ordenesService';
 import { filtrarOrdenesPorUsuario, visiblesParaTaller } from '../services/permisosService';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from './ToastContext';
+import { navegarProtegido } from '../hooks/useDatosSinGuardar';
 import ModalPortal from './ModalPortal';
 import { VERSION } from '../version';
 
@@ -20,6 +22,7 @@ export default function CommandPalette({ isOpen, onClose }) {
   const inputRef = useRef(null);
   const navigate = useNavigate();
   const { currentUser, isAdmin, isMecanico } = useAuth();
+  const { confirm } = useToast();
 
   useEffect(() => {
     const unsub = escucharOrdenes((data) => setOrdenes(data));
@@ -108,14 +111,20 @@ export default function CommandPalette({ isOpen, onClose }) {
 
   const handleSelect = (item) => {
     if (!item) return;
-    onClose();
+    // B2: la navegación del paquete de comandos pasa por navegarProtegido
+    // para no perder datos sin guardar en la pantalla actual.
+    let destino = null;
     if (item.path) {
-      navigate(item.path);
+      destino = item.path;
     } else if (item.tipo === 'orden') {
-      navigate(`/ordenes/${item.item.id}`);
+      destino = `/ordenes/${item.item.id}`;
     } else if (item.tipo === 'vehiculo') {
-      navigate(`/nueva-orden?placa=${item.item.placa}`);
+      destino = `/nueva-orden?placa=${item.item.placa}`;
     }
+    if (!destino) return;
+    navegarProtegido({ navigate, destino, confirmar: confirm }).then((ok) => {
+      if (ok) onClose();
+    });
   };
 
   const handleKeyDown = (e) => {

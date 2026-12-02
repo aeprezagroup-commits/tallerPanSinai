@@ -190,7 +190,8 @@ export default function Dashboard() {
 
     const tiempoPromedioHoras = countConTiempo > 0 ? (sumaTiempoHoras / countConTiempo).toFixed(1) : '2.8';
 
-    const tasaFinalizacion = total > 0 ? Math.round(((finalizados + entregados) / total) * 100) : 100;
+    // B5: sin órdenes no hay tasa que reportar; 100 % era un dato falso.
+    const tasaFinalizacion = total > 0 ? Math.round(((finalizados + entregados) / total) * 100) : null;
 
     const mapaRutas = {};
     ordenes.forEach(o => {
@@ -370,7 +371,8 @@ export default function Dashboard() {
       gastoRepuestosFlota,
       gastoManoObraFlota,
       tiempoPromedioHoras: countConTiempo > 0 ? (sumaTiempoHoras / countConTiempo).toFixed(1) : '0.0',
-      tasaFinalizacion: delAnio.length > 0 ? Math.round((finalizadosAnio / delAnio.length) * 100) : 0
+      // B5: sin órdenes del año no hay tasa (0 % también era un dato falso).
+      tasaFinalizacion: delAnio.length > 0 ? Math.round((finalizadosAnio / delAnio.length) * 100) : null
     };
   }, [ordenes, anioLectivo]);
 
@@ -523,7 +525,7 @@ export default function Dashboard() {
         <div className="telemetry-item">
           <span>HORA SISTEMA: <strong>{horaActual}</strong></span>
           <span style={{ margin: '0 8px' }}>|</span>
-          <span>EFECTIVIDAD TALLER: <strong style={{ color: 'var(--color-accent)' }}>{stats.tasaFinalizacion}%</strong></span>
+          <span>EFECTIVIDAD TALLER: <strong style={{ color: 'var(--color-accent)' }}>{stats.tasaFinalizacion === null ? 'sin datos' : `${stats.tasaFinalizacion}%`}</strong></span>
           <span style={{ margin: '0 8px' }}>|</span>
           <span>PRESUPUESTO EJECUTADO {anioLectivo}: <strong style={{ color: '#22c55e' }}>{formatearDinero(statsAnio.gastoTotalFlota)}</strong></span>
         </div>
@@ -602,7 +604,7 @@ export default function Dashboard() {
             <span className="kpi-color-icon"><TbShieldCheck /></span>
             <span className="kpi-color-tag">Taller</span>
           </div>
-          <div className="kpi-color-value">{statsAnio.tasaFinalizacion}%</div>
+          <div className="kpi-color-value">{statsAnio.tasaFinalizacion === null ? '—' : `${statsAnio.tasaFinalizacion}%`}</div>
           <div className="kpi-color-label">Cumplimiento</div>
           <div className="kpi-color-desc">Órdenes finalizadas sobre el total de {anioLectivo}</div>
         </div>

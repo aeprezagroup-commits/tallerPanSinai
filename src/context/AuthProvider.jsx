@@ -116,14 +116,18 @@ export function AuthProvider({ children }) {
           const sesionFirebase = await new Promise((resolve) => {
             let unsub = () => {};
             let resuelto = false;
+            // B10: el timeout de 5 s se limpia al resolver; si no, quedaba
+            // un timer colgado durante toda la sesión.
+            let reloj = null;
             const fin = (u) => {
               if (resuelto) return;
               resuelto = true;
+              clearTimeout(reloj);
               unsub();
               resolve(u);
             };
             unsub = auth.onAuthStateChanged(fin);
-            setTimeout(() => fin(auth.currentUser), 5000);
+            reloj = setTimeout(() => fin(auth.currentUser), 5000);
           });
           if (!vivo) return;
 

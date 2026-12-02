@@ -23,7 +23,8 @@ export default function Login() {
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [recordarme, setRecordarme] = useState(true);
+  // B4: se eliminó el checkbox "Recordar sesión": era un no-op (no había
+  // lógica de persistencia asociada) y engañaba al usuario.
   const [verPassword, setVerPassword] = useState(false);
 
   const { login, loading, currentUser } = useAuth();
@@ -279,30 +280,6 @@ export default function Login() {
                     {verPassword ? <TbEyeOff size={18} /> : <TbEye size={18} />}
                   </button>
                 </div>
-              </div>
-
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 22
-              }}>
-                <label style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 12.5,
-                  color: 'var(--color-text-secondary)',
-                  cursor: 'pointer'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={recordarme}
-                    onChange={(e) => setRecordarme(e.target.checked)}
-                    style={{ accentColor: 'var(--color-accent)' }}
-                  />
-                  Recordar sesión
-                </label>
               </div>
 
               {error && (

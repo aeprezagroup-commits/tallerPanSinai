@@ -123,6 +123,16 @@ export default function Ordenes() {
   const activas = ordenesFiltradas.filter((o) => !esOrdenAntigua(o));
   const antiguas = ordenesFiltradas.filter(esOrdenAntigua);
   const listadoBase = mostrarAntiguas || filtroEstado === 'entregado' ? ordenesFiltradas : activas;
+
+  // B9: cuando cambia el número de elementos filtrados (una orden se cerró,
+  // canceló o eliminó) se reinicia la paginación; si no, podía quedar una
+  // página de más o vacía con el contador de "visibles" anterior.
+  const [totalPrevio, setTotalPrevio] = useState(listadoBase.length);
+  if (totalPrevio !== listadoBase.length) {
+    setTotalPrevio(listadoBase.length);
+    setVisibles(ORDENES_POR_PAGINA);
+  }
+
   const ordenesMostradas = listadoBase.slice(0, visibles);
   const pendientesCargar = listadoBase.length - ordenesMostradas.length;
 

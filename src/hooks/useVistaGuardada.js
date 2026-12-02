@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 
 const PREFIJO = 'pan_sinai_vista_';
 
@@ -23,15 +23,20 @@ export default function useVistaGuardada(clave, defecto) {
     return typeof defecto === 'function' ? defecto() : defecto;
   });
 
-  const setVista = (siguiente) => {
-    const valor = typeof siguiente === 'function' ? siguiente(vista) : siguiente;
-    setVistaEstado(valor);
-    try {
-      localStorage.setItem(PREFIJO + clave, String(valor));
-    } catch (err) {
-      console.warn('No se pudo guardar la vista elegida:', err);
-    }
-  };
+  // B1: setter estable (useCallback) que no lee `vista` del closure: usa la
+  // forma funcional, así el valor no queda obsoleto si el setter se captura
+  // en un listener que sólo se suscribe una vez.
+  const setVista = useCallback((siguiente) => {
+    setVistaEstado((prev) => {
+      const valor = typeof siguiente === 'function' ? siguiente(prev) : siguiente;
+      try {
+        localStorage.setItem(PREFIJO + clave, String(valor));
+      } catch (err) {
+        console.warn('No se pudo guardar la vista elegida:', err);
+      }
+      return valor;
+    });
+  }, [clave]);
 
   return [vista, setVista];
 }

@@ -2,7 +2,7 @@ import { ESTADOS_CONFIG } from '../constants/estadosConfig';
 
 export default function StatusBadge({ estado, className = '', style = {} }) {
   const config = ESTADOS_CONFIG[estado] || {
-    label: (estado || 'PENDIENTE').replace('_', ' ').toUpperCase(),
+    label: (estado || 'PENDIENTE').replace(/_/g, ' ').toUpperCase(),
     clase: 'ingresado'
   };
 

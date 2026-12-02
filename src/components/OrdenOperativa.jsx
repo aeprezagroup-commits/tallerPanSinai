@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   TbTools, TbPlayerPlay, TbPlayerPause, TbCheck, TbAlertTriangle,
@@ -72,13 +72,18 @@ export default function OrdenOperativa({ orden, todasLasOrdenes = [], mecanicos 
   const [ahora, setAhora] = useState(() => Date.now());
 
   const [accionPendiente, setAccionPendiente] = useState('');
+  // B3: lock síncrono. `accionPendiente` (estado) sólo se actualiza en el
+  // siguiente render, así que dos clics en el mismo tick pasaban ambos.
+  const ejecutandoRef = useRef(false);
 
   const ejecutarBoton = async (clave, fn) => {
-    if (accionPendiente) return;
+    if (ejecutandoRef.current) return;
+    ejecutandoRef.current = true;
     setAccionPendiente(clave);
     try {
       await fn();
     } finally {
+      ejecutandoRef.current = false;
       setAccionPendiente('');
     }
   };

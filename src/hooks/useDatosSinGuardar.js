@@ -6,6 +6,67 @@ export const AVISO_DATOS_SIN_GUARDAR =
 
 const ESPERA_RETIRAR_MARCADOR = 200;
 
+/**
+ * Navegación programática protegida (B2).
+ *
+ * El listener de `useDatosSinGuardar` sólo intercepta clics en `<a href>`; las
+ * llamadas a `navigate()` (BotonVolver, CommandPalette, …) se escapaban sin
+ * preguntar. Esta utilidad centraliza el aviso y retira la entrada de respaldo
+ * antes de navegar, para que "Atrás" no caiga dos veces en la misma página.
+ *
+ * @param {object} p
+ * @param {(to: string) => void} p.navigate Navegador de React Router.
+ * @param {string} p.destino Ruta de destino.
+ * @param {Function} [p.confirmar] Confirm modal del ToastProvider.
+ * @param {string} [p.mensaje] Texto alternativo del aviso.
+ * @returns {Promise<boolean>} true si se navegó (o no había nada sin guardar).
+ */
+export async function navegarProtegido({ navigate, destino, confirmar, mensaje }) {
+  const sucios = (window.__formulariosSucios || 0) > 0;
+
+  if (sucios) {
+    const texto = mensaje || AVISO_DATOS_SIN_GUARDAR;
+    let ok = false;
+    if (typeof confirmar === 'function') {
+      try {
+        ok = await confirmar({
+          title: '¿Salir?',
+          message: texto,
+          confirmText: 'Sí, salir',
+          cancelText: 'Seguir aquí'
+        });
+      } catch {
+        ok = false;
+      }
+    } else {
+      ok = window.confirm(texto);
+    }
+    if (!ok) return false;
+  }
+
+  if (window.history.state?.__protegidoSalida) {
+    // Se retira primero la entrada de respaldo (go(-1)) y sólo después se
+    // navega; el pop se ignora solo gracias a __popSilencioso.
+    window.__popSilencioso = true;
+    let resuelto = false;
+    const alRetirar = () => {
+      if (resuelto) return;
+      resuelto = true;
+      window.removeEventListener('popstate', alRetirar);
+      clearTimeout(reloj);
+      window.__popSilencioso = false;
+      navigate(destino);
+    };
+    const reloj = setTimeout(alRetirar, 500);
+    window.addEventListener('popstate', alRetirar);
+    window.history.go(-1);
+    return true;
+  }
+
+  navigate(destino);
+  return true;
+}
+
 export default function useDatosSinGuardar(activo, confirmar, mensaje) {
   const navigate = useNavigate();
   const texto = mensaje || AVISO_DATOS_SIN_GUARDAR;

@@ -53,7 +53,7 @@ const ESTADOS_EN_TALLER = [
 ];
 
 const etiquetaEstadoOrden = (estado) =>
-  ESTADOS_CONFIG[estado]?.label || String(estado || '').replace('_', ' ');
+  ESTADOS_CONFIG[estado]?.label || String(estado || '').replace(/_/g, ' ');
 
 const FOTOS_PERIMETRAL = [
   { key: 'frontal', num: 1, label: 'Frontal', tag: 'Frente', titulo: 'Foto Frontal', hint: 'Frente y parrilla', alt: 'Vista Frontal' },

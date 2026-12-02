@@ -327,8 +327,11 @@ export function escucharOrdenes(callback, onError) {
       callback(getLocalOrders());
     };
     window.addEventListener('pan_sinai_orders_updated', handler);
-    setTimeout(() => callback(getLocalOrders()), 0);
+    // B7: el timeout de respaldo se cancela en el cleanup para no llamar
+    // al callback después de desmontar.
+    const reloj = setTimeout(() => callback(getLocalOrders()), 0);
     return () => {
+      clearTimeout(reloj);
       window.removeEventListener('pan_sinai_orders_updated', handler);
     };
   }

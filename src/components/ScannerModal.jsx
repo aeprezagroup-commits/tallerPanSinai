@@ -102,6 +102,23 @@ export default function ScannerModal({ isOpen, onClose, onScanSuccess }) {
   }, [handleDetection]);
 
   useEffect(() => {
+    if (!isOpen) return undefined;
+    // B8: Escape cierra el modal (mismo comportamiento que ToastProvider y
+    // CommandPalette); antes sólo se podía salir por el botón o el overlay.
+    const alPulsar = (e) => {
+      if (e.key !== 'Escape') return;
+      // Si hay un diálogo de confirmación abierto por encima, Escape es suyo:
+      // no se captura para no impedir que se cierre.
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      cerrar();
+    };
+    window.addEventListener('keydown', alPulsar, true);
+    return () => window.removeEventListener('keydown', alPulsar, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, sucio]);
+
+  useEffect(() => {
     if (isOpen) {
       const t = setTimeout(() => manualInputRef.current?.focus(), 150);
       return () => clearTimeout(t);

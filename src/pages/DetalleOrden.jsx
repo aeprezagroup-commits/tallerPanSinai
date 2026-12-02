@@ -441,7 +441,7 @@ export default function DetalleOrden() {
     }
     try {
       await cambiarEstado(id, nuevoEstado, currentUser?.nombre || 'Taller', motivo || `Cambio de estado a ${nuevoEstado}`);
-      const textoFinal = nombreEtiqueta || nuevoEstado.replace('_', ' ');
+      const textoFinal = nombreEtiqueta || nuevoEstado.replace(/_/g, ' ');
       addToast(`Transición completada: Orden en estado "${textoFinal}"`, 'success');
       setModalTransicion(prev => ({ ...prev, abierto: false, guardando: false }));
       cargarOrden();
