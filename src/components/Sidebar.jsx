@@ -4,7 +4,6 @@ import {
   TbLogout,
   TbSun,
   TbMoon,
-  TbChevronsLeft,
 } from '../icons';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -13,7 +12,6 @@ import { reintentarLogo } from '../utils/logoSinai';
 
 export default function Sidebar({
   sidebarOpen,
-  closeSidebar,
 }) {
   const { currentUser, logout, isAdmin, isEncargado, isMecanico, isSuperAdmin } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -51,16 +49,6 @@ export default function Sidebar({
             <span>Taller</span>
           </div>
         </Link>
-
-        <button
-          type="button"
-          onClick={closeSidebar}
-          className="sidebar-close-btn"
-          title="Ocultar menú para más espacio"
-          aria-label="Cerrar menú"
-        >
-          <TbChevronsLeft size={18} />
-        </button>
       </div>
 
       <div style={{

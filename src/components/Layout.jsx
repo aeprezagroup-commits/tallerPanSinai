@@ -1,7 +1,8 @@
-import { useState, useEffect, memo } from 'react';
+import { useState, useEffect, useCallback, memo } from 'react';
 import { Outlet, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import {
-  TbMenu,
+  TbPanelLeftClose,
+  TbPanelLeftOpen,
   TbSun,
   TbMoon,
   TbCpu,
@@ -65,30 +66,7 @@ export default function Layout() {
     }
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCommandPaletteOpen(prev => !prev);
-      }
-      if (e.key === 'Escape') {
-        setSidebarOpen(prev => {
-          if (prev) {
-            if (typeof window !== 'undefined' && window.innerWidth >= 768) {
-              localStorage.setItem('pan_sinai_sidebar_open', JSON.stringify(false));
-            }
-            return false;
-          }
-          return prev;
-        });
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-
-  const toggleSidebar = () => {
+  const toggleSidebar = useCallback(() => {
     setSidebarOpen(prev => {
       const next = !prev;
       if (typeof window !== 'undefined' && window.innerWidth >= 768) {
@@ -96,7 +74,35 @@ export default function Layout() {
       }
       return next;
     });
-  };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen(prev => !prev);
+      }
+      if (e.key !== 'Escape') return;
+      // Si hay un modal, diálogo o la paleta de comandos abierta, Escape es
+      // suyo: no se toca el menú (mismo criterio que ScannerModal).
+      if (document.querySelector('.modal-overlay, .modal-backdrop, [role="dialog"]')) return;
+      // Tampoco si el foco está en un campo: ahí Escape cierra desplegables o
+      // limpia el campo, y no debe minimizar el menú.
+      const objetivo = e.target;
+      if (
+        objetivo &&
+        (objetivo.tagName === 'INPUT' ||
+          objetivo.tagName === 'TEXTAREA' ||
+          objetivo.tagName === 'SELECT' ||
+          objetivo.isContentEditable)
+      ) return;
+      // Escape alterna: minimiza si está abierto y lo vuelve a mostrar si
+      // estaba cerrado (antes sólo minimizaba).
+      toggleSidebar();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [toggleSidebar]);
 
   const closeSidebar = () => {
     setSidebarOpen(false);
@@ -116,10 +122,7 @@ export default function Layout() {
         onClick={closeSidebar}
       />
 
-      <Sidebar
-        sidebarOpen={sidebarOpen}
-        closeSidebar={closeSidebar}
-      />
+      <Sidebar sidebarOpen={sidebarOpen} />
 
       <main className={`main-content ${sidebarOpen ? 'sidebar-visible' : 'sidebar-collapsed'}`}>
         <header className="enterprise-topbar">
@@ -128,10 +131,11 @@ export default function Layout() {
               type="button"
               className="topbar-sidebar-toggle-btn"
               onClick={toggleSidebar}
-              title={sidebarOpen ? "Ocultar menú lateral (pantalla completa)" : "Mostrar menú lateral"}
+              title={sidebarOpen ? "Ocultar menú lateral (pantalla completa) · tecla Esc" : "Mostrar menú lateral · tecla Esc"}
               aria-label="Alternar menú lateral"
+              aria-expanded={sidebarOpen}
             >
-              <TbMenu size={17} />
+              {sidebarOpen ? <TbPanelLeftClose size={17} /> : <TbPanelLeftOpen size={17} />}
             </button>
           </div>
 

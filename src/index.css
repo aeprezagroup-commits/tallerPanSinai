@@ -322,26 +322,6 @@ img {
   border-bottom: 1px solid var(--color-border);
 }
 
-.sidebar-close-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--color-text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.sidebar-close-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: var(--color-border);
-  color: var(--color-text-primary);
-}
-
 .sidebar-logo-icon {
   width: 40px;
   height: 40px;
@@ -4034,11 +4014,11 @@ h3,
 }
 
 .topbar-sidebar-toggle-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
   background: var(--color-bg-input);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-accent);
   color: var(--color-text-primary);
   display: flex;
   align-items: center;
@@ -4049,8 +4029,8 @@ h3,
 }
 
 .topbar-sidebar-toggle-btn:hover {
-  background: var(--color-bg-card-hover);
-  border-color: var(--color-accent);
+  background: var(--color-accent-light);
+  border-color: var(--color-accent-hover);
   color: var(--color-accent);
 }
 
@@ -5883,11 +5863,6 @@ h3,
   .nav-link {
     min-height: 48px;
     font-size: 15px;
-  }
-
-  .sidebar-close-btn {
-    min-width: 44px;
-    min-height: 44px;
   }
 }
 

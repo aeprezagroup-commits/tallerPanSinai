@@ -1,6 +1,8 @@
 export {
   LuLayoutDashboard as TbLayoutDashboard,
   LuMenu as TbMenu,
+  LuPanelLeftClose as TbPanelLeftClose,
+  LuPanelLeftOpen as TbPanelLeftOpen,
   LuChevronLeft as TbChevronLeft,
   LuChevronsLeft as TbChevronsLeft,
   LuChevronDown as TbChevronDown,
