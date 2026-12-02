@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  TbLock, TbShieldCheck, TbAlertCircle, TbLogout, TbCircleCheck
+  TbLock, TbShieldCheck, TbAlertCircle, TbLogout, TbCircleCheck, TbEye, TbEyeOff
 } from '../icons';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ToastContext';
@@ -12,6 +12,9 @@ export default function CambioPasswordObligatorio() {
 
   const [nueva, setNueva] = useState('');
   const [confirmar, setConfirmar] = useState('');
+  // P2: un único ojito para ambos campos, de modo que el usuario pueda ver
+  // las dos contraseñas al mismo tiempo y corroborar que coinciden.
+  const [verPassword, setVerPassword] = useState(false);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
@@ -105,13 +108,13 @@ export default function CambioPasswordObligatorio() {
             <div style={{ position: 'relative' }}>
               <input
                 id="nueva-password"
-                type="password"
+                type={verPassword ? 'text' : 'password'}
                 className="form-input"
                 value={nueva}
                 onChange={(e) => { setNueva(e.target.value); setError(''); }}
                 placeholder="••••••••"
                 autoComplete="new-password"
-                style={{ paddingLeft: 38, width: '100%', boxSizing: 'border-box' }}
+                style={{ paddingLeft: 38, paddingRight: 44, width: '100%', boxSizing: 'border-box' }}
                 autoFocus
                 required
               />
@@ -119,6 +122,17 @@ export default function CambioPasswordObligatorio() {
                 position: 'absolute', left: 12, top: '50%',
                 transform: 'translateY(-50%)', color: 'var(--color-text-muted)'
               }} />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setVerPassword((v) => !v)}
+                title={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={verPassword}
+                aria-controls="nueva-password"
+              >
+                {verPassword ? <TbEyeOff size={18} /> : <TbEye size={18} />}
+              </button>
             </div>
           </div>
 
@@ -129,19 +143,30 @@ export default function CambioPasswordObligatorio() {
             <div style={{ position: 'relative' }}>
               <input
                 id="confirmar-password"
-                type="password"
+                type={verPassword ? 'text' : 'password'}
                 className="form-input"
                 value={confirmar}
                 onChange={(e) => { setConfirmar(e.target.value); setError(''); }}
                 placeholder="••••••••"
                 autoComplete="new-password"
-                style={{ paddingLeft: 38, width: '100%', boxSizing: 'border-box' }}
+                style={{ paddingLeft: 38, paddingRight: 44, width: '100%', boxSizing: 'border-box' }}
                 required
               />
               <TbLock size={17} style={{
                 position: 'absolute', left: 12, top: '50%',
                 transform: 'translateY(-50%)', color: 'var(--color-text-muted)'
               }} />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setVerPassword((v) => !v)}
+                title={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={verPassword}
+                aria-controls="confirmar-password"
+              >
+                {verPassword ? <TbEyeOff size={18} /> : <TbEye size={18} />}
+              </button>
             </div>
           </div>
 

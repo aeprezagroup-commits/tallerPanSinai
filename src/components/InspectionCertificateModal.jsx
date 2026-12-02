@@ -216,6 +216,15 @@ export default function InspectionCertificateModal({ isOpen, onClose, orden }) {
     window.print();
   };
 
+  // P3: atajo explícito a "Guardar como PDF". Es el mismo diálogo de
+  // impresión (único camino que ofrece el navegador), pero queda como
+  // acción aparte para los equipos donde la impresora instalada no muestra
+  // la hoja. Se usa un pequeño retardo para que el navegador no abra el
+  // diálogo en el mismo tick del clic.
+  const handleGuardarPdf = () => {
+    window.setTimeout(() => window.print(), 60);
+  };
+
   return (
     <ModalPortal>
       <div className="modal-overlay cert-modal-parent" onClick={onClose} style={{ zIndex: 3000 }}>
@@ -229,13 +238,29 @@ export default function InspectionCertificateModal({ isOpen, onClose, orden }) {
               <TbShieldCheck style={{ color: 'var(--color-accent)', fontSize: 20 }} />
               <h3 className="modal-title">Acta de Taller e Inspección de Entrega</h3>
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button type="button" className="btn btn-primary btn-sm" onClick={handlePrint}>
-                <TbPrinter /> Imprimir Acta de Taller
-              </button>
-              <button type="button" className="modal-close" onClick={onClose}>
-                <TbX />
-              </button>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={handlePrint}>
+                  <TbPrinter /> Imprimir Acta de Taller
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleGuardarPdf}>
+                  Guardar como PDF
+                </button>
+                <button type="button" className="modal-close" onClick={onClose}>
+                  <TbX />
+                </button>
+              </div>
+              {/* P3: la mayoría de los navegadores ofrece "Guardar como PDF"
+                  como destino en el mismo diálogo de impresión. Se indica aquí
+                  para los equipos donde la impresora instalada no muestra la
+                  hoja correctamente. */}
+              <span
+                className="no-print"
+                style={{ fontSize: 11, color: 'var(--color-text-muted)', textAlign: 'right', maxWidth: 380 }}
+              >
+                Si la impresora instalada no muestra el acta, usa{' '}
+                <strong>«Guardar como PDF»</strong>.
+              </span>
             </div>
           </div>
 

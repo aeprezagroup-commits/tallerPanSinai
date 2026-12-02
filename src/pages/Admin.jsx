@@ -370,7 +370,7 @@ export default function Admin({ seccion = 'personal' }) {
       const { temporal } = await reiniciarPassword(u.id, {
         por: currentUser?.nombre || 'Administración'
       });
-      setReinicioPassword({ usuario: u, temporal });
+      setReinicioPassword({ usuario: u, temporal, confirmada: false });
       cargarDatos();
       addToast(`Contraseña de "${u.nombre}" reiniciada`, 'success');
     } catch (err) {
@@ -1521,15 +1521,27 @@ export default function Admin({ seccion = 'personal' }) {
 
       {reinicioPassword && (
         <ModalPortal>
-          <div className="modal-overlay" onClick={() => setReinicioPassword(null)}>
-            <div className="modal" style={{ maxWidth: 470 }} onClick={e => e.stopPropagation()}>
+          {/* P1: modal impeditivo. No se cierra con clic en el fondo, con la X
+              ni con Escape: sólo con el botón, y sólo tras confirmar que la
+              contraseña ya fue entregada. Antes se cerraba con cualquier clic
+              fuera y el administrador perdía la clave en segundos. */}
+          <div className="modal-overlay" style={{ cursor: 'default' }}>
+            <div
+              className="modal"
+              style={{ maxWidth: 470 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="titulo-contrasena-temporal"
+              onClick={e => e.stopPropagation()}
+            >
               <div className="modal-header">
-                <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <h3
+                  id="titulo-contrasena-temporal"
+                  className="modal-title"
+                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                >
                   <TbLock /> Contraseña temporal
                 </h3>
-                <button className="modal-close" onClick={() => setReinicioPassword(null)} aria-label="Cerrar">
-                  <TbX />
-                </button>
               </div>
 
               <div className="modal-body">
@@ -1579,11 +1591,48 @@ export default function Admin({ seccion = 'personal' }) {
                   Esta contraseña se muestra <strong>una sola vez</strong> y no queda guardada en el historial.
                   Al ingresar, el sistema le exigirá crear una nueva (mínimo 8 caracteres, una mayúscula y un carácter especial).
                 </div>
+                <label
+                  htmlFor="confirmar-entrega-contrasena"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    padding: '11px 13px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--color-border)',
+                    background: 'var(--color-bg-input)',
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    color: 'var(--color-text-secondary)',
+                    cursor: 'pointer',
+                    marginTop: 14
+                  }}
+                >
+                  <input
+                    id="confirmar-entrega-contrasena"
+                    type="checkbox"
+                    checked={reinicioPassword.confirmada}
+                    onChange={(e) =>
+                      setReinicioPassword((p) => (p ? { ...p, confirmada: e.target.checked } : p))
+                    }
+                    style={{ accentColor: 'var(--color-accent)', marginTop: 2, flexShrink: 0 }}
+                  />
+                  <span>
+                    Confirmo que <strong>ya le entregué la contraseña</strong> a{' '}
+                    {reinicioPassword.usuario.nombre} y que la anotó correctamente.
+                  </span>
+                </label>
               </div>
 
               <div className="modal-footer">
-                <button type="button" className="btn btn-primary" onClick={() => setReinicioPassword(null)}>
-                  <TbCheck /> Entendido
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!reinicioPassword.confirmada}
+                  style={!reinicioPassword.confirmada ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+                  onClick={() => setReinicioPassword(null)}
+                >
+                  <TbCheck /> Hecho, cerrar
                 </button>
               </div>
             </div>
