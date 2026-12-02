@@ -190,7 +190,7 @@ export default function Dashboard() {
 
     const tiempoPromedioHoras = countConTiempo > 0 ? (sumaTiempoHoras / countConTiempo).toFixed(1) : '2.8';
 
-    // B5: sin órdenes no hay tasa que reportar; 100 % era un dato falso.
+    // Sin órdenes no hay tasa que reportar; 100 % era un dato falso.
     const tasaFinalizacion = total > 0 ? Math.round(((finalizados + entregados) / total) * 100) : null;
 
     const mapaRutas = {};
@@ -371,7 +371,7 @@ export default function Dashboard() {
       gastoRepuestosFlota,
       gastoManoObraFlota,
       tiempoPromedioHoras: countConTiempo > 0 ? (sumaTiempoHoras / countConTiempo).toFixed(1) : '0.0',
-      // B5: sin órdenes del año no hay tasa (0 % también era un dato falso).
+      // Sin órdenes del año no hay tasa (0 % también era un dato falso).
       tasaFinalizacion: delAnio.length > 0 ? Math.round((finalizadosAnio / delAnio.length) * 100) : null
     };
   }, [ordenes, anioLectivo]);

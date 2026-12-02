@@ -23,7 +23,7 @@ export default function useVistaGuardada(clave, defecto) {
     return typeof defecto === 'function' ? defecto() : defecto;
   });
 
-  // B1: setter estable (useCallback) que no lee `vista` del closure: usa la
+  // Setter estable (useCallback) que no lee `vista` del closure: usa la
   // forma funcional, así el valor no queda obsoleto si el setter se captura
   // en un listener que sólo se suscribe una vez.
   const setVista = useCallback((siguiente) => {

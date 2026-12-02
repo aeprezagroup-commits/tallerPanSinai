@@ -308,7 +308,7 @@ export default function NuevaOrden() {
   const guardarFotoLado = (lado, file) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
-    // M4: se lleva la cuenta de las blob URLs creadas para revocarlas
+    // Se lleva la cuenta de las blob URLs creadas para revocarlas
     // al quitar la foto o al desmontar el componente.
     const previa = urlPorLadoRef.current[lado];
     if (previa) {
@@ -574,7 +574,7 @@ export default function NuevaOrden() {
       }
     }
 
-    // M3: bloqueo síncrono de doble envío. El botón sólo se deshabilita
+    // Bloqueo síncrono de doble envío. El botón sólo se deshabilita
     // con `loading` (después de varios await), así que un segundo clic
     // durante la revalidación/confirmación debe cortarse aquí mismo.
     if (enviandoRef.current) return;
@@ -612,7 +612,7 @@ export default function NuevaOrden() {
       const cambiosLados = {};
       for (const lado of LADOS_VEHICULO) {
         const valor = fotosLadosNuevas[lado];
-        // M4: '' significa "quité la foto"; no se envía nada para que
+        // Un valor vacío ('') significa "quité la foto"; no se envía nada para que
         // guardarFotosBase no borre fotos existentes de la flota.
         if (valor) cambiosLados[lado] = valor;
       }

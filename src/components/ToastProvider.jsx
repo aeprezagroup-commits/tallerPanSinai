@@ -55,7 +55,7 @@ export function ToastProvider({ children }) {
     input = null
   }) => {
     return new Promise((resolve) => {
-      // M1: si ya hay un diálogo pendiente, la promesa anterior se resuelve
+      // Si ya hay un diálogo pendiente, la promesa anterior se resuelve
       // en false antes de sobreescribir el slot; así ningún flujo queda
       // colgado esperando un resolver que nunca llegará.
       if (confirmResolveRef.current) {

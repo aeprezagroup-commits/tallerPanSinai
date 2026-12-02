@@ -7,7 +7,7 @@ export default function BotonVolver({ a, etiqueta = 'Volver', titulo, margen = t
   const navigate = useNavigate();
   const { confirm } = useToast();
 
-  // B2: con destino explícito se pasa por navegarProtegido (pregunta si hay
+  // Con destino explícito se pasa por navegarProtegido (pregunta si hay
   // datos sin guardar). Sin destino, navigate(-1) dispara popstate y
   // GuardiaSalida se encarga del aviso.
   const volver = () => {

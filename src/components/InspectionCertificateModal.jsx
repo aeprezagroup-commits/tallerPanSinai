@@ -216,7 +216,7 @@ export default function InspectionCertificateModal({ isOpen, onClose, orden }) {
     window.print();
   };
 
-  // P3: atajo explícito a "Guardar como PDF". Es el mismo diálogo de
+  // Atajo explícito a "Guardar como PDF". Es el mismo diálogo de
   // impresión (único camino que ofrece el navegador), pero queda como
   // acción aparte para los equipos donde la impresora instalada no muestra
   // la hoja. Se usa un pequeño retardo para que el navegador no abra el

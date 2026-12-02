@@ -80,7 +80,7 @@ export function escucharGastos(callback, onError) {
   }
   const handler = () => callback(getLocalGastos());
   window.addEventListener('pan_sinai_gastos_updated', handler);
-  // B7: se cancela el timeout de respaldo si el listener se desmonta.
+  // Se cancela el timeout de respaldo si el listener se desmonta.
   const reloj = setTimeout(() => callback(getLocalGastos()), 0);
   return () => {
     clearTimeout(reloj);

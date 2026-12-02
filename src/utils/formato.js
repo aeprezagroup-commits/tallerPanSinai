@@ -73,7 +73,7 @@ export function soloDinero(v) {
 
 // Copia texto al portapapeles y devuelve true si lo logró.
 //
-// P4: el API moderno (navigator.clipboard.writeText) falla con
+// El API moderno (navigator.clipboard.writeText) falla con
 // "NotAllowedError: Write permission denied" en varios equipos y navegadores
 // controlados, y el botón quedaba sin poder copiar nada. Se añade el método
 // clásico con un textarea temporal como respaldo, que sí responde al gesto

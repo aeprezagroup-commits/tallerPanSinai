@@ -7,7 +7,7 @@ export const AVISO_DATOS_SIN_GUARDAR =
 const ESPERA_RETIRAR_MARCADOR = 200;
 
 /**
- * Navegación programática protegida (B2).
+ * Navegación programática protegida.
  *
  * El listener de `useDatosSinGuardar` sólo intercepta clics en `<a href>`; las
  * llamadas a `navigate()` (BotonVolver, CommandPalette, …) se escapaban sin

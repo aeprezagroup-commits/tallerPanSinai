@@ -90,7 +90,7 @@ export default function Taller() {
 
   const ordenesFiltradas = ordenarOrdenes(filtradas);
 
-  // B9: al cambiar el número de órdenes filtradas (cierre, cancelación o
+  // Al cambiar el número de órdenes filtradas (cierre, cancelación o
   // eliminación) se reinicia la paginación para no mostrar una página de
   // más o vacía.
   const [totalPrevio, setTotalPrevio] = useState(ordenesFiltradas.length);

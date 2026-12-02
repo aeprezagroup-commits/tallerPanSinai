@@ -381,7 +381,7 @@ export default function Admin({ seccion = 'personal' }) {
 
   const copiarPasswordTemporal = async () => {
     if (!reinicioPassword?.temporal) return;
-    // P4: se usa el helper con respaldo; el API moderno sólo está denegado
+    // Se usa el helper con respaldo; el API moderno sólo está denegado
     // en algunos equipos y antes el botón no servía para nada.
     const copiado = await copiarAlPortapapeles(reinicioPassword.temporal);
     addToast(

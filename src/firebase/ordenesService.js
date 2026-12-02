@@ -138,7 +138,7 @@ async function siguienteNumeroOrden() {
   if (isFirebaseConfigured && db) {
     try {
       const ref = doc(db, 'contadores', ORDERS_COLLECTION);
-      // M9: lectura + incremento en una transacción; con getDoc→setDoc
+      // Lectura + incremento en una transacción; con getDoc→setDoc
       // planos dos usuarios a la vez podían recibir el mismo número.
       const nuevo = await runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
@@ -327,7 +327,7 @@ export function escucharOrdenes(callback, onError) {
       callback(getLocalOrders());
     };
     window.addEventListener('pan_sinai_orders_updated', handler);
-    // B7: el timeout de respaldo se cancela en el cleanup para no llamar
+    // El timeout de respaldo se cancela en el cleanup para no llamar
     // al callback después de desmontar.
     const reloj = setTimeout(() => callback(getLocalOrders()), 0);
     return () => {

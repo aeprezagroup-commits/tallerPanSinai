@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { TbLock } from '../icons';
 
-// M10: pantalla fija para usuarios con sesión pero rol no reconocido o
+// Pantalla fija para usuarios con sesión pero rol no reconocido o
 // sin permiso. En vez de redirigir (que podía formar bucles
 // /login → /inicio → /login), se muestra un destino estable.
 export default function AccesoDenegado() {

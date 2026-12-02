@@ -12,7 +12,7 @@ export default function CambioPasswordObligatorio() {
 
   const [nueva, setNueva] = useState('');
   const [confirmar, setConfirmar] = useState('');
-  // P2: un único ojito para ambos campos, de modo que el usuario pueda ver
+  // Un único ojito para ambos campos, de modo que el usuario pueda ver
   // las dos contraseñas al mismo tiempo y corroborar que coinciden.
   const [verPassword, setVerPassword] = useState(false);
   const [error, setError] = useState('');

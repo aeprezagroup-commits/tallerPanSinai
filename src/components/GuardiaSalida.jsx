@@ -43,7 +43,7 @@ export default function GuardiaSalida() {
       }
       // Pop originado por una corrección propia de este guard
       // (go(delta) tras el diálogo): sólo se consume la bandera y se
-      // actualiza el índice. Nunca se libera por timeout (M4).
+      // actualiza el índice. Nunca se libera por timeout.
       if (window.__popTransaccion) {
         window.__popTransaccion = false;
         ultimoIdxRef.current = e.state?.idx ?? 0;
@@ -56,7 +56,7 @@ export default function GuardiaSalida() {
 
       // Diálogo abierto: un pop extra (Back rápido) se cancela
       // reposicionando, para no perder la página ni los datos mientras
-      // el usuario decide (M2).
+      // el usuario decide.
       if (dialogoAbiertoRef.current) {
         if (!haciaAdelante) {
           window.__popTransaccion = true;

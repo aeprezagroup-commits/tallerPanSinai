@@ -4956,7 +4956,7 @@ h3,
     margin: 10mm;
   }
 
-  /* P3: fondo blanco puro. Si el tema es oscuro, `body` conservaba su color
+  /* Fondo blanco puro. Si el tema es oscuro, `body` conservaba su color
      de fondo y la hoja salía teñida o ilegible en las impresoras físicas. */
   html,
   body {
@@ -4967,7 +4967,7 @@ h3,
 
   body * {
     visibility: hidden;
-    /* P3: los motores de impresión de las impresoras físicas (GDI/XPS) no
+    /* Los motores de impresión de las impresoras físicas (GDI/XPS) no
        rasterizan bien los elementos con backdrop-filter/filters y la hoja
        salía en blanco, mientras que "Guardar como PDF" sí la mostraba. */
     backdrop-filter: none !important;
@@ -4982,7 +4982,7 @@ h3,
     display: none !important;
   }
 
-  /* P3: además del truco de `visibility`, se ELIMINA del flujo todo lo que
+  /* Además del truco de `visibility`, se ELIMINA del flujo todo lo que
      no sea el acta. Los motores de impresión de las impresoras físicas
      (GDI/XPS) rasterizan distinto y con `visibility` sola la hoja podía
      salir en blanco, mientras que "Guardar como PDF" sí la mostraba. */
@@ -5110,7 +5110,7 @@ h3,
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-between !important;
-    /* P3: 966px + break-inside:avoid no cabían en el área imprimible de
+    /* 966px + break-inside:avoid no cabían en el área imprimible de
        algunas impresoras (márgenes no imprimibles más grandes), y el
        navegador mandaba la hoja entera a la página 2 dejando la 1 en blanco.
        Se baja a un valor que cabe con holgura y se permite el corte. */

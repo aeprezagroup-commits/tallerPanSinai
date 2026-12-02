@@ -23,7 +23,7 @@ export default function Login() {
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  // B4: se eliminó el checkbox "Recordar sesión": era un no-op (no había
+  // Se eliminó el checkbox "Recordar sesión": era un no-op (no había
   // lógica de persistencia asociada) y engañaba al usuario.
   const [verPassword, setVerPassword] = useState(false);
 

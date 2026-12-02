@@ -111,7 +111,7 @@ export default function CommandPalette({ isOpen, onClose }) {
 
   const handleSelect = (item) => {
     if (!item) return;
-    // B2: la navegación del paquete de comandos pasa por navegarProtegido
+    // La navegación del paquete de comandos pasa por navegarProtegido
     // para no perder datos sin guardar en la pantalla actual.
     let destino = null;
     if (item.path) {

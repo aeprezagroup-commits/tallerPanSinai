@@ -15,7 +15,7 @@ export default function ProtectedRoute({ allowedRoles = [], onlyRoles, children,
           : null;
 
   if (!role) {
-    // M10: con sesión pero rol no reconocido no se redirige (rompe el
+    // Con sesión pero rol no reconocido no se redirige (rompe el
     // bucle /login → /inicio → /login); sin sesión, al login.
     if (currentUser) return <AccesoDenegado />;
     return <Navigate to="/login" replace />;

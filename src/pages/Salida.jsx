@@ -37,7 +37,7 @@ export default function Salida() {
   const [ordenSeleccionadaId, setOrdenSeleccionadaId] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [isCertOpen, setIsCertOpen] = useState(false);
-  // M5: se refresca mientras la pantalla está abierta; antes se congelaba
+  // Se refresca mientras la pantalla está abierta; antes se congelaba
   // al montar y un cierre tardío registraba la hora de apertura.
   const [fechaSalidaTexto, setFechaSalidaTexto] = useState(() => new Date().toLocaleString('es-SV'));
   const [vista, setVista] = useVistaGuardada('salida', 'fila');
@@ -47,7 +47,7 @@ export default function Salida() {
 
   const seleccionarUnidadSalida = (id) => {
     if (id && id !== ordenSeleccionadaId) {
-      // M5: también se limpian las observaciones; si no, los textos
+      // También se limpian las observaciones; si no, los textos
       // escritos para un vehículo se guardan en el siguiente.
       setPersonaRetira('');
       setObservacionesFinales('');
@@ -169,7 +169,7 @@ export default function Salida() {
   const handleCerrarOrden = async (e) => {
     e.preventDefault();
 
-    // M5: se valida contra `ordenActual` (no sólo el id seleccionado):
+    // Se valida contra `ordenActual` (no sólo el id seleccionado):
     // si la orden desaparece de la lista por una actualización remota,
     // el formulario no debe operar con una unidad inexistente.
     if (!ordenActual) {
@@ -208,7 +208,7 @@ export default function Salida() {
       });
 
       addToast(`Vehículo ${ordenActual.placa || ''} entregado. Orden cerrada.`, 'success');
-      // M5: /admin/historial exige rol admin; los demás roles terminaban
+      // La ruta /admin/historial exige rol admin; los demás roles terminaban
       // rebotando en /. Se navega a la vista que cada rol sí puede abrir.
       navigate(isAdmin || isSuperAdmin ? '/admin/historial' : '/ordenes');
     } catch (err) {

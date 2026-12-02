@@ -116,7 +116,7 @@ export function AuthProvider({ children }) {
           const sesionFirebase = await new Promise((resolve) => {
             let unsub = () => {};
             let resuelto = false;
-            // B10: el timeout de 5 s se limpia al resolver; si no, quedaba
+            // El timeout de 5 s se limpia al resolver; si no, quedaba
             // un timer colgado durante toda la sesión.
             let reloj = null;
             const fin = (u) => {
@@ -160,7 +160,7 @@ export function AuthProvider({ children }) {
               if (vivo) setCurrentUser(null);
             }
           } else {
-            // M6: Firebase no restauró la sesión (persistencia bloqueada,
+            // Firebase no restauró la sesión (persistencia bloqueada,
             // navegador privado, offline largo). Si la sesión local sigue
             // coherente con el catálogo de usuarios se conserva; sólo se
             // limpia si no hay nada válido que mantener.

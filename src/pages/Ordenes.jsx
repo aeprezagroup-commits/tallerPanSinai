@@ -46,7 +46,7 @@ export default function Ordenes() {
   const [filtrosPrevios, setFiltrosPrevios] = useState(null);
   const [estadoPrevio, setEstadoPrevio] = useState(filtroEstado);
 
-  // M7: "ver órdenes antiguas" sólo se recalcula cuando cambia el filtro
+  // "ver órdenes antiguas" sólo se recalcula cuando cambia el filtro
   // de estado; si no, escribir en el buscador la plegaba sola.
   if (estadoPrevio !== filtroEstado) {
     setEstadoPrevio(filtroEstado);
@@ -70,7 +70,7 @@ export default function Ordenes() {
         setLoading(false);
       }
     );
-    // M7: refresca el selector de mecánicos al crearse/borrarse usuarios
+    // Refresca el selector de mecánicos al crearse/borrarse usuarios
     // (antes quedaba desactualizado; Taller ya lo hacía).
     const handleUsers = () => setMecanicos(obtenerMecanicosActivos());
     window.addEventListener('pan_sinai_users_updated', handleUsers);
@@ -124,7 +124,7 @@ export default function Ordenes() {
   const antiguas = ordenesFiltradas.filter(esOrdenAntigua);
   const listadoBase = mostrarAntiguas || filtroEstado === 'entregado' ? ordenesFiltradas : activas;
 
-  // B9: cuando cambia el número de elementos filtrados (una orden se cerró,
+  // Cuando cambia el número de elementos filtrados (una orden se cerró,
   // canceló o eliminó) se reinicia la paginación; si no, podía quedar una
   // página de más o vacía con el contador de "visibles" anterior.
   const [totalPrevio, setTotalPrevio] = useState(listadoBase.length);

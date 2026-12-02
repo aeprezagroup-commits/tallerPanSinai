@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-// M11: contador global. Sin él, si un modal exterior se cierra antes que
+// Contador global. Sin él, si un modal exterior se cierra antes que
 // uno interior, el overflow restaurado por el exterior pisaba el del
 // interior y la página quedaba sin scroll.
 let modalesAbiertos = 0;
