@@ -503,7 +503,7 @@ export default function Gastos() {
       fmtMoney(g.descuento),
       fmtMoney(montoConDescuento(g)),
       g.centroCosto || '',
-      g.estado === 'pagado' ? 'TRUE' : 'FALSE',
+      g.estado === 'pagado' ? 'PAGADO' : 'PENDIENTE DE PAGO',
       g.unidad || '',
       g.ot || ''
     ]);
@@ -695,7 +695,7 @@ export default function Gastos() {
                         className={`badge ${g.estado === 'pagado' ? 'badge-finalizado' : 'badge-pausado'}`}
                         style={{ fontSize: 10 }}
                       >
-                        {g.estado === 'pagado' ? 'TRUE' : 'FALSE'}
+                        {g.estado === 'pagado' ? 'PAGADO' : 'PENDIENTE DE PAGO'}
                       </span>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
@@ -749,7 +749,7 @@ export default function Gastos() {
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
                     <span className={`badge ${g.estado === 'pagado' ? 'badge-finalizado' : 'badge-pausado'}`} style={{ fontSize: 10 }}>
-                      {g.estado === 'pagado' ? 'TRUE' : 'FALSE'}
+                      {g.estado === 'pagado' ? 'PAGADO' : 'PENDIENTE DE PAGO'}
                     </span>
                     <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#22c55e', fontSize: 16 }}>
                       {fmtMoney(montoConDescuento(g))}
@@ -977,8 +977,8 @@ export default function Gastos() {
                       <div className="form-group" style={{ gap: 4, marginBottom: 0 }}>
                         <label className="form-label">Estado de Pago</label>
                         <select name="estado" value={form.estado} onChange={handleChange} className="form-select">
-                          <option value="por_pagar">Por pagar (FALSE)</option>
-                          <option value="pagado">Pagado (TRUE)</option>
+                          <option value="por_pagar">Por pagar</option>
+                          <option value="pagado">Pagado</option>
                         </select>
                       </div>
                     )}

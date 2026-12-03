@@ -69,9 +69,9 @@ const plantilla = generarPlantillaCSV();
 const lineas = plantilla.split('\n').filter((l) => l.trim());
 const encabezado = lineas[0];
 ok(
-  ['PLACA', 'MARCA', 'MODELO', 'NUMERO_MOTOR', 'ANIO', 'TIPO_UNIDAD', 'CONDUCTOR_HABITUAL', 'VIN', 'DEPARTAMENTO', 'RUTA', 'OBSERVACIONES']
+  ['PLACA', 'MARCA', 'MODELO', 'NÚMERO DE MOTOR', 'AÑO', 'TIPO DE UNIDAD', 'CONDUCTOR HABITUAL', 'VIN (NÚMERO DE SERIE)', 'DEPARTAMENTO', 'RUTA', 'OBSERVACIONES']
     .every((c) => encabezado.includes(c)),
-  'encabezados completos (incluye VIN, DEPARTAMENTO y RUTA)',
+  'cabeceras en español completas (incluye VIN, DEPARTAMENTO y RUTA)',
 );
 ok(lineas.length === 3, `encabezado + 2 filas de ejemplo (${lineas.length} línea(s))`);
 
@@ -163,6 +163,49 @@ ok(tUtf8.includes('Camión'), 'UTF-8 se lee directo');
 const rAnsi = importarVehiculosCSV(tAnsi);
 const vAnsi = flotaRef().find((x) => x.placa === 'P99991');
 ok(rAnsi.total === 1 && vAnsi && vAnsi.marca === 'Camión', 'archivo ANSI importa con acentos correctos');
+
+console.log('\n10. Placas repetidas dentro del archivo');
+const duplicado = 'PLACA,MARCA,MODELO\n'
+  + 'P55501,Hino,300\n'
+  + 'P55501,Hino,500\n'
+  + 'P55501,Hino,700\n';
+const r10 = importarVehiculosCSV(duplicado);
+const v555 = flotaRef().filter((x) => x.placa === 'P55501');
+ok(r10.total === 1 && r10.altas === 1 && r10.repetidas.length === 2,
+  `total=1 altas=1 repetidas=2 (${JSON.stringify(r10)})`);
+ok(v555.length === 1 && v555[0].modelo === '300',
+  `se conserva la primera fila y no se duplica (${v555.length} registro, modelo ${v555[0]?.modelo})`);
+
+console.log('\n11. Placa ya existente: actualiza en lugar de duplicar');
+const r11 = importarVehiculosCSV(duplicado);
+const v555b = flotaRef().filter((x) => x.placa === 'P55501');
+ok(r11.total === 1 && r11.altas === 0 && r11.actualizaciones === 1,
+  `altas=0 actualizaciones=1 (${JSON.stringify(r11)})`);
+ok(v555b.length === 1, 'la flota conserva una sola unidad con esa placa');
+
+console.log('\n12. Columnas sin dato no borran lo ya guardado');
+flotaRef().length = 0;
+flotaRef().push({
+  ...v555b[0],
+  ruta: 'Ruta 03 - Santa Tecla / Antiguo Cuscatlán / Lourdes',
+  departamento: 'La Libertad',
+  centroCosto: 'LA LIBERTAD',
+  conductorHabitual: 'Juan Pérez',
+  qrGenerado: true,
+});
+const r12 = importarVehiculosCSV('PLACA,MARCA,MODELO\nP55501,Hino,300\n');
+const v555c = flotaRef().find((x) => x.placa === 'P55501');
+ok(r12.actualizaciones === 1, `se contabiliza como actualización (${JSON.stringify(r12)})`);
+ok(Boolean(v555c) && v555c.ruta.startsWith('Ruta 03') && v555c.departamento === 'La Libertad'
+  && v555c.conductorHabitual === 'Juan Pérez' && v555c.centroCosto === 'LA LIBERTAD',
+  'las celdas vacías conservan ruta, departamento, conductor y centro de costo');
+ok(Boolean(v555c) && v555c.qrGenerado === true, 'conserva campos extra');
+
+const r13 = importarVehiculosCSV('PLACA,MARCA,MODELO,DEPARTAMENTO\nP55501,Hino,300,Santa Ana\n');
+const v555d = flotaRef().find((x) => x.placa === 'P55501');
+ok(r13.actualizaciones === 1 && Boolean(v555d) && v555d.departamento === 'Santa Ana'
+  && v555d.centroCosto === 'SANTA ANA' && v555d.ruta.startsWith('Ruta 03'),
+  `con DEPARTAMENTO se recalcula el centro de costo y se conserva la ruta (${v555d?.centroCosto})`);
 
 fs.unlinkSync(archivoTmp);
 console.log(`\n${fallos === 0 ? 'TODO OK' : `${fallos} FALLO(S)`}\n`);

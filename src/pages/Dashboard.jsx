@@ -473,7 +473,8 @@ export default function Dashboard() {
         formatoOT(o), o.placa || '', o.marca || '', o.modelo || '',
         Number(o.anio) || '', Number(o.kilometraje) || 0,
         o.departamento || '', o.ruta || '', o.mecanicoAsignado || '', o.areaPrincipal || '', o.tipoTrabajo || '',
-        Number(o.costoRepuestos) || 0, Number(o.costoManoObra) || 0, Number(o.costoTotal) || 0, o.estado || '',
+        Number(o.costoRepuestos) || 0, Number(o.costoManoObra) || 0, Number(o.costoTotal) || 0,
+        ESTADOS_CONFIG[o.estado]?.label || o.estado || '',
         fecha(o.fechaIngreso || o.creadoEn), fecha(o.fechaSalida),
       ]), 'Órdenes de Trabajo');
       return;
@@ -488,7 +489,9 @@ export default function Dashboard() {
         fecha(g.fecha), g.dte || g.ccf || g.vale || '', g.proveedor || '', g.gastos || '',
         g.cantidad === '' || g.cantidad == null ? '' : Number(g.cantidad) || 0,
         Number(g.descuento) || 0, Number(montoConDescuento(g)) || 0,
-        g.centroCosto || '', g.estado || '', g.unidad || '', g.ot || '',
+        g.centroCosto || '',
+        !g.estado ? '' : g.estado === 'pagado' ? 'PAGADO' : 'PENDIENTE DE PAGO',
+        g.unidad || '', g.ot || '',
       ]), 'Gastos de Flota');
       return;
     }
@@ -497,7 +500,7 @@ export default function Dashboard() {
       descargarReporte('reporte_personal', [
         'Nombre', 'Rol', 'Cargo', 'Teléfono', 'Activo',
       ], obtenerPersonalVisible().map((u) => [
-        u.nombre || '', u.rol || '', u.cargo || '', formatearTelefono(u.telefono || ''),
+        u.nombre || '', u.rol ? u.rol.toUpperCase() : '', u.cargo || '', formatearTelefono(u.telefono || ''),
         u.activo === false ? 'NO' : 'SÍ',
       ]), 'Personal');
       return;

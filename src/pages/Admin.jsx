@@ -28,7 +28,8 @@ import {
 } from '../services/usuariosService';
 import {
   obtenerFlotaVehiculos, registrarVehiculoCatalogo, eliminarVehiculoCatalogo,
-  generarPlantillaCSV, importarVehiculosCSV, decodificarCSVBuffer, obtenerConductores,
+  generarPlantillaCSV, prepararImportacionVehiculosCSV, aplicarImportacionVehiculosCSV,
+  decodificarCSVBuffer, obtenerConductores,
   RUTAS_PREDETERMINADAS, DEPARTAMENTOS_EL_SALVADOR, centroCostoPorDepartamento,
   obtenerRutasPorDepartamento, ANIOS_VEHICULO, opcionesCatalogo
 } from '../services/vehiculosService';
@@ -628,34 +629,55 @@ export default function Admin({ seccion = 'personal' }) {
 
   const handleSubirArchivoCSV = async (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
+
+    let preparacion;
+    try {
+      preparacion = prepararImportacionVehiculosCSV(decodificarCSVBuffer(await file.arrayBuffer()));
+    } catch (err) {
+      addToast(`Error al procesar CSV: ${err.message}`, 'error', 7000);
+      return;
+    }
+
+    const { total, altas, actualizaciones, existentes, repetidas, omitidos, motivos } = preparacion;
+    const lista = (items) => `${items.slice(0, 3).join(', ')}${items.length > 3 ? ', …' : ''}`;
+    const lineas = [
+      `Archivo "${file.name}": ${total} unidad(es) lista(s) para importar.`,
+      `• Nuevas para la flota: ${altas}`,
+      `• Ya existen y serán actualizadas: ${actualizaciones}${existentes.length ? ` (${lista(existentes)})` : ''}`,
+    ];
+    if (repetidas.length) {
+      lineas.push(`• Placas repetidas en el archivo, se conserva la primera fila: ${repetidas.length} (${lista(repetidas)})`);
+    }
+    if (omitidos) {
+      lineas.push(`• Filas omitidas: ${omitidos}${motivos.length ? ` (${motivos.join('; ')})` : ''}`);
+    }
+    lineas.push('¿Desea continuar?');
 
     const confirmado = await confirm({
       title: '¿Importar archivo de vehículos?',
-      message: `Se leerá "${file.name}" y se registrarán las filas válidas. Las incompletas se omitirán.`,
-      confirmText: 'Sí, importar archivo',
+      message: lineas.join('\n'),
+      confirmText: `Sí, importar ${total}`,
       cancelText: 'Cancelar',
       danger: false
     });
-    e.target.value = '';
     if (!confirmado) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const texto = decodificarCSVBuffer(event.target.result);
-        const res = importarVehiculosCSV(texto);
-        if (res.omitidos > 0) {
-          addToast(`Se importaron ${res.total} vehículos (${res.omitidos} omitidos).`, 'warning', 6500);
-        } else {
-          addToast(`Se importaron ${res.total} vehículos a la flota.`, 'success');
-        }
-        cargarDatos();
-      } catch (err) {
-        addToast(`Error al procesar CSV: ${err.message}`, 'error', 6500);
-      }
-    };
-    reader.readAsArrayBuffer(file);
+    try {
+      const res = aplicarImportacionVehiculosCSV(preparacion);
+      const partes = [`${res.altas} nueva(s)`, `${res.actualizaciones} actualización(es)`];
+      if (res.omitidos) partes.push(`${res.omitidos} omitida(s)`);
+      if (res.repetidas.length) partes.push(`${res.repetidas.length} repetida(s)`);
+      addToast(
+        `Importación lista: ${res.total} vehículo(s) — ${partes.join(', ')}.`,
+        res.omitidos || res.repetidas.length ? 'warning' : 'success',
+        7000
+      );
+      cargarDatos();
+    } catch (err) {
+      addToast(`Error al importar el CSV: ${err.message}`, 'error', 7000);
+    }
   };
 
   const flotaFiltrada = flota.filter(v =>

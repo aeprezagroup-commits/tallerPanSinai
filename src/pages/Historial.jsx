@@ -13,6 +13,7 @@ import { obtenerMecanicosActivos } from '../services/usuariosService';
 import { obtenerFlotaVehiculos } from '../services/vehiculosService';
 import StatusBadge from '../components/StatusBadge';
 import { AREAS_TRABAJO_CON_TODAS as AREAS } from '../constants/areas';
+import { ESTADOS_CONFIG } from '../constants/estadosConfig';
 import { formatearDinero, formatearMiles } from '../utils/formato';
 import { descargarXLSX } from '../utils/exportaciones';
 
@@ -174,7 +175,7 @@ export default function Historial() {
       Number(o.costoManoObra) || 0,
       Number(o.costoTotal) || 0,
       Number(o.tiempoRealMinutos) || 0,
-      o.estado || '',
+      ESTADOS_CONFIG[o.estado]?.label || o.estado || '',
       o.fechaIngreso?.toDate ? new Date(o.fechaIngreso.toDate()).toLocaleDateString('es-SV') : '',
       o.fechaSalida?.toDate ? new Date(o.fechaSalida.toDate()).toLocaleDateString('es-SV') : '',
       o.personaRetira || ''
