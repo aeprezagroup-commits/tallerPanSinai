@@ -521,18 +521,6 @@ export function decodificarCSVBuffer(buffer) {
   }
 }
 
-function combinarConPrevia(previo, crudo) {
-  if (!previo) return { ...crudo };
-  const combinado = { ...previo };
-  Object.entries(crudo).forEach(([campo, valor]) => {
-    if (String(valor ?? '').trim() !== '') combinado[campo] = valor;
-  });
-  // Una celda vacía en la plantilla no borra lo que ya existe en el catálogo:
-  // sólo se pisan los campos que la fila trae con dato.
-  if (String(crudo.departamento || '').trim()) delete combinado.centroCosto;
-  return combinado;
-}
-
 export function prepararImportacionVehiculosCSV(textoCSV) {
   const filas = parsearCSV(textoCSV);
   if (filas.length <= 1) {
@@ -607,55 +595,69 @@ export function prepararImportacionVehiculosCSV(textoCSV) {
   }
 
   const flotaActual = obtenerFlotaVehiculos();
+  const placasEnFlota = new Set(flotaActual.map(v => normalizarPlaca(v.placa)));
+  // Las placas ya dadas de alta se excluyen del lote: la importación sólo
+  // agrega unidades nuevas y jamás modifica datos que ya están en el sistema.
+  const nuevas = preparadas.filter(v => !placasEnFlota.has(v.placa));
   const existentes = preparadas
-    .map(v => v.placa)
-    .filter(placa => flotaActual.some(v => normalizarPlaca(v.placa) === placa));
+    .filter(v => placasEnFlota.has(v.placa))
+    .map(v => v.placa);
 
   return {
-    filas: preparadas,
-    total: preparadas.length,
+    filas: nuevas,
+    total: nuevas.length,
     omitidos,
     motivos,
     repetidas,
     existentes,
-    altas: preparadas.length - existentes.length,
-    actualizaciones: existentes.length,
+    altas: nuevas.length,
+    actualizaciones: 0,
   };
 }
 
 export function aplicarImportacionVehiculosCSV(preparacion) {
   const filas = preparacion?.filas || [];
-  if (filas.length === 0) {
+  const existentes = preparacion?.existentes || [];
+  const repetidas = preparacion?.repetidas || [];
+  const omitidos = preparacion?.omitidos || 0;
+
+  if (!preparacion || (filas.length === 0 && existentes.length === 0)) {
     throw new Error('No hay vehículos preparados para importar.');
+  }
+
+  // Nada que agregar: todas las placas ya están en la flota. No se escribe
+  // nada para que un archivo viejo jamás sobrescriba datos existentes.
+  if (filas.length === 0) {
+    return { total: 0, omitidos, altas: 0, actualizaciones: 0, repetidas, existentes: existentes.length };
   }
 
   const flotaActual = obtenerFlotaVehiculos();
   const mapa = new Map();
   flotaActual.forEach(v => mapa.set(normalizarPlaca(v.placa), v));
 
-  let altas = 0;
-  const persistibles = filas.map((crudo) => {
-    const previo = mapa.get(crudo.placa);
-    if (!previo) altas++;
-    const registro = sanitizarVehiculoCatalogo(combinarConPrevia(previo, crudo));
+  const persistibles = [];
+  filas.forEach((crudo) => {
+    // Doble verificación: si la placa apareció en la flota entre la
+    // preparación y la aplicación, se salta en lugar de sobrescribir.
+    if (mapa.has(crudo.placa)) return;
+    const registro = sanitizarVehiculoCatalogo({ ...crudo });
     mapa.set(registro.placa, registro);
-    return registro;
+    persistibles.push(registro);
   });
 
-  guardarFlotaVehiculos(Array.from(mapa.values()));
-  persistibles.forEach((v) => repoVehiculos.persistirUno(v));
-
-  const repetidas = preparacion.repetidas || [];
-  const omitidos = preparacion.omitidos || 0;
-  const actualizaciones = persistibles.length - altas;
+  if (persistibles.length > 0) {
+    guardarFlotaVehiculos(Array.from(mapa.values()));
+    persistibles.forEach((v) => repoVehiculos.persistirUno(v));
+  }
 
   registrarBitacora({
     tipo: TIPOS_BITACORA.VEHICULO,
     accion: 'importar',
-    detalle: `Importó ${persistibles.length} unidad(es) desde la plantilla CSV (${altas} nueva(s), ${actualizaciones} actualización(es), ${omitidos} omitida(s), ${repetidas.length} repetida(s))`,
+    detalle: `Importó ${persistibles.length} unidad(es) nueva(s) desde la plantilla CSV (${existentes.length} placa(s) ya existente(s) sin modificar, ${omitidos} omitida(s), ${repetidas.length} repetida(s))`,
     datos: {
-      altas,
-      actualizaciones,
+      altas: persistibles.length,
+      actualizaciones: 0,
+      existentes: existentes.length,
       omitidos,
       repetidas,
       archivo: 'plantilla_vehiculos_pan_sinai.csv',
@@ -665,9 +667,10 @@ export function aplicarImportacionVehiculosCSV(preparacion) {
   return {
     total: persistibles.length,
     omitidos,
-    altas,
-    actualizaciones,
+    altas: persistibles.length,
+    actualizaciones: 0,
     repetidas,
+    existentes: existentes.length,
   };
 }
 

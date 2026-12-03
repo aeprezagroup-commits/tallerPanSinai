@@ -640,13 +640,30 @@ export default function Admin({ seccion = 'personal' }) {
       return;
     }
 
-    const { total, altas, actualizaciones, existentes, repetidas, omitidos, motivos } = preparacion;
+    const { total, altas, existentes, repetidas, omitidos, motivos } = preparacion;
     const lista = (items) => `${items.slice(0, 3).join(', ')}${items.length > 3 ? ', …' : ''}`;
+
+    // Todas las placas del archivo ya están en la flota: no hay nada nuevo
+    // que agregar y no se debe ni preguntar, para que un archivo viejo no
+    // pueda tocar los datos existentes.
+    if (total === 0) {
+      addToast(
+        existentes.length
+          ? `No hay unidades nuevas: las ${existentes.length} placa(s) del archivo ya existen en la flota y no se modifican (${lista(existentes)}).`
+          : 'No se encontraron unidades nuevas para importar en el archivo.',
+        'info',
+        7000
+      );
+      return;
+    }
+
     const lineas = [
-      `Archivo "${file.name}": ${total} unidad(es) lista(s) para importar.`,
+      `Archivo "${file.name}": ${total} unidad(es) nueva(s) lista(s) para dar de alta.`,
       `• Nuevas para la flota: ${altas}`,
-      `• Ya existen y serán actualizadas: ${actualizaciones}${existentes.length ? ` (${lista(existentes)})` : ''}`,
     ];
+    if (existentes.length) {
+      lineas.push(`• Ya existen en el sistema, NO se modifican: ${existentes.length} (${lista(existentes)})`);
+    }
     if (repetidas.length) {
       lineas.push(`• Placas repetidas en el archivo, se conserva la primera fila: ${repetidas.length} (${lista(repetidas)})`);
     }
@@ -666,7 +683,8 @@ export default function Admin({ seccion = 'personal' }) {
 
     try {
       const res = aplicarImportacionVehiculosCSV(preparacion);
-      const partes = [`${res.altas} nueva(s)`, `${res.actualizaciones} actualización(es)`];
+      const partes = [`${res.altas} nueva(s)`];
+      if (res.existentes) partes.push(`${res.existentes} existente(s) sin tocar`);
       if (res.omitidos) partes.push(`${res.omitidos} omitida(s)`);
       if (res.repetidas.length) partes.push(`${res.repetidas.length} repetida(s)`);
       addToast(

@@ -132,14 +132,16 @@ try {
   ok(false, `columnas en otro orden → ${e.message}`);
 }
 
-console.log('\n7. Actualiza registros existentes sin borrar campos extra');
+console.log('\n7. Placa ya existente: se omite y NO se modifica');
 const previa = flotaRef().find((x) => x.placa === 'P20376');
 flotaRef().length = 0;
-flotaRef().push({ ...previa, qrGenerado: true, fotos: 3 });
+flotaRef().push({ ...previa, marca: 'Marca Original', modelo: 'Modelo Original', qrGenerado: true, fotos: 3 });
 const res4 = importarVehiculosCSV('PLACA,MARCA,MODELO\n' + 'P20376,Hino,500\n');
 const v2 = flotaRef().find((x) => x.placa === 'P20376');
-ok(res4.total === 1 && res4.altas === 0 && res4.actualizaciones === 1,
-  `detecta actualización (${JSON.stringify(res4)})`);
+ok(res4.total === 0 && res4.altas === 0 && res4.existentes === 1,
+  `total=0 altas=0 existentes=1 (${JSON.stringify(res4)})`);
+ok(v2 && v2.marca === 'Marca Original' && v2.modelo === 'Modelo Original',
+  `la placa existente conserva marca y modelo originales (${v2?.marca} ${v2?.modelo})`);
 ok(v2 && v2.qrGenerado === true && v2.fotos === 3, 'conserva campos extra del registro previo');
 
 console.log('\n8. Separador detectado: punto y coma (Excel es-SV) y coma (Excel EN)');
@@ -176,14 +178,15 @@ ok(r10.total === 1 && r10.altas === 1 && r10.repetidas.length === 2,
 ok(v555.length === 1 && v555[0].modelo === '300',
   `se conserva la primera fila y no se duplica (${v555.length} registro, modelo ${v555[0]?.modelo})`);
 
-console.log('\n11. Placa ya existente: actualiza en lugar de duplicar');
+console.log('\n11. Placa ya existente: se omite sin duplicar ni actualizar');
 const r11 = importarVehiculosCSV(duplicado);
 const v555b = flotaRef().filter((x) => x.placa === 'P55501');
-ok(r11.total === 1 && r11.altas === 0 && r11.actualizaciones === 1,
-  `altas=0 actualizaciones=1 (${JSON.stringify(r11)})`);
-ok(v555b.length === 1, 'la flota conserva una sola unidad con esa placa');
+ok(r11.total === 0 && r11.altas === 0 && r11.existentes === 1,
+  `total=0 altas=0 existentes=1 (${JSON.stringify(r11)})`);
+ok(v555b.length === 1 && v555b[0].modelo === '300',
+  `la flota conserva una sola unidad con su dato original (${v555b.length} registro, modelo ${v555b[0]?.modelo})`);
 
-console.log('\n12. Columnas sin dato no borran lo ya guardado');
+console.log('\n12. Archivo con datos distintos no pisa lo ya guardado');
 flotaRef().length = 0;
 flotaRef().push({
   ...v555b[0],
@@ -193,19 +196,22 @@ flotaRef().push({
   conductorHabitual: 'Juan Pérez',
   qrGenerado: true,
 });
-const r12 = importarVehiculosCSV('PLACA,MARCA,MODELO\nP55501,Hino,300\n');
+const r12 = importarVehiculosCSV('PLACA,MARCA,MODELO\nP55501,OtraMarca,OtroModelo\n');
 const v555c = flotaRef().find((x) => x.placa === 'P55501');
-ok(r12.actualizaciones === 1, `se contabiliza como actualización (${JSON.stringify(r12)})`);
+ok(r12.total === 0 && r12.existentes === 1,
+  `no prepara nada para importar (${JSON.stringify(r12)})`);
+ok(Boolean(v555c) && v555c.marca === 'Hino' && v555c.modelo === '300',
+  `aunque el archivo traiga otra marca/modelo, el sistema conserva el original (${v555c?.marca} ${v555c?.modelo})`);
 ok(Boolean(v555c) && v555c.ruta.startsWith('Ruta 03') && v555c.departamento === 'La Libertad'
   && v555c.conductorHabitual === 'Juan Pérez' && v555c.centroCosto === 'LA LIBERTAD',
-  'las celdas vacías conservan ruta, departamento, conductor y centro de costo');
+  'conservan ruta, departamento, conductor y centro de costo');
 ok(Boolean(v555c) && v555c.qrGenerado === true, 'conserva campos extra');
 
 const r13 = importarVehiculosCSV('PLACA,MARCA,MODELO,DEPARTAMENTO\nP55501,Hino,300,Santa Ana\n');
 const v555d = flotaRef().find((x) => x.placa === 'P55501');
-ok(r13.actualizaciones === 1 && Boolean(v555d) && v555d.departamento === 'Santa Ana'
-  && v555d.centroCosto === 'SANTA ANA' && v555d.ruta.startsWith('Ruta 03'),
-  `con DEPARTAMENTO se recalcula el centro de costo y se conserva la ruta (${v555d?.centroCosto})`);
+ok(r13.total === 0 && r13.existentes === 1
+  && Boolean(v555d) && v555d.departamento === 'La Libertad' && v555d.centroCosto === 'LA LIBERTAD',
+  `aunque el archivo traiga otro departamento, no se recalcula nada (${v555d?.centroCosto})`);
 
 fs.unlinkSync(archivoTmp);
 console.log(`\n${fallos === 0 ? 'TODO OK' : `${fallos} FALLO(S)`}\n`);
