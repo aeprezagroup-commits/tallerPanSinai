@@ -702,7 +702,7 @@ export default function VehiculoDetalle() {
                   <div style={{ fontSize: 11.5, fontWeight: 750, color: 'var(--color-text)' }}>
                     {lado.label}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(70px, 1fr))', gap: 6 }}>
+                  <div className="ficha-foto-acciones" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(70px, 1fr))', gap: 6 }}>
                     <button type="button"
                       className={foto ? 'btn btn-secondary' : 'btn btn-primary'}
                       onClick={() => setCamaraLado(lado.key)}

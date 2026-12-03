@@ -5054,6 +5054,13 @@ h3,
     text-align: center;
   }
 
+  /* En tema oscuro los rótulos del modal heredaban colores claros: se fija
+     tinta negra para que la etiqueta sala legible en papel. */
+  .qr-print-parent .modal,
+  .qr-print-parent .modal * {
+    color: #000 !important;
+  }
+
   .qr-print-parent .modal-body {
     padding: 0 !important;
     overflow: visible !important;
@@ -6216,13 +6223,48 @@ h3,
     visibility: visible !important;
   }
 
+  /* El margen del sidebar y el padding del contenedor también se aplican en
+     impresión (el medio impreso cumple min-width: 768px), lo que desplazaba
+     la hoja y le quitaba ancho. */
+  .main-content,
+  .page-body-container,
+  .route-transition-wrapper {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  /* En tema oscuro la ficha salía con texto claro sobre papel blanco (las
+     impresoras no pintan el fondo de las tarjetas) y el `position: absolute`
+     sacaba la ficha del flujo, por lo que Chrome podía cortarla en la
+     primera hoja: se fija papel y tinta y se devuelve al flujo normal. */
   .ficha-print-area {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 12px;
-    box-sizing: border-box;
+    position: static !important;
+    width: auto !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .ficha-print-area,
+  .ficha-print-area * {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .ficha-print-area .card {
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Los botones de la base fotográfica no se imprimen (son .btn); se oculta
+     su contenedor para que no quede una franja vacía bajo cada foto. */
+  .ficha-foto-acciones {
+    display: none !important;
   }
 }
 
