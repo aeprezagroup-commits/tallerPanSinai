@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getAuth } from 'firebase/auth';
 
@@ -26,7 +26,12 @@ let auth = null;
 if (isFirebaseConfigured) {
   try {
     app = initializeApp(firebaseConfig);
-    db = getFirestore(app);
+    // En redes con proxy o antivirus el streaming de WebChannel se corta:
+    // sale "Listen/channel 400" y "transport errored" en consola y los
+    // cambios en vivo no llegan. Long polling es el mecanismo indicado
+    // para ese caso (documentado por Firebase); cuesta unos ms más al
+    // conectar pero evita cortes.
+    db = initializeFirestore(app, { experimentalForceLongPolling: true });
     storage = getStorage(app);
     auth = getAuth(app);
   } catch (err) {
