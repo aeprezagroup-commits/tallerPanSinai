@@ -1033,11 +1033,10 @@ export default function NuevaOrden() {
                   name="conductorEntrega"
                   value={form.conductorEntrega}
                   onChange={handleChange}
-                  className="form-input"
+                  className="form-input name-field"
                   placeholder="Nombre completo del conductor..."
                   list="lista-conductores-orden"
                   required={modoAtencion === 'taller'}
-                  style={{ textTransform: 'uppercase' }}
                 />
                 <datalist id="lista-conductores-orden">
                   {conductores.map(c => <option key={c} value={c} />)}

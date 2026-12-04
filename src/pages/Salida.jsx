@@ -495,13 +495,12 @@ export default function Salida() {
               <label className="form-label">Motorista / Conductor que Recibe el Vehículo *</label>
               <input
                 type="text"
-                className="form-input"
+                className="form-input name-field"
                 value={personaRetira}
                 onChange={(e) => setPersonaRetira(e.target.value.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s.'-]/g, ''))}
                 placeholder="Nombre completo del motorista..."
                 list="lista-conductores-salida"
                 required
-                style={{ textTransform: 'uppercase' }}
               />
               <datalist id="lista-conductores-salida">
                 {conductores.map(c => <option key={c} value={c} />)}

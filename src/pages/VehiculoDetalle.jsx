@@ -628,7 +628,7 @@ export default function VehiculoDetalle() {
               <>
                 <input
                   type="text"
-                  className="form-input"
+                  className="form-input name-field"
                   value={form.conductorHabitual || ''}
                   onChange={e => setCampo('conductorHabitual', filtrarTexto(e.target.value))}
                   list="lista-conductores-ficha"

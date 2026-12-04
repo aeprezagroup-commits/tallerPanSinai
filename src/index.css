@@ -1001,6 +1001,13 @@ input[type='password'],
   text-transform: none;
 }
 
+/* Los campos donde se captura un nombre de persona también se muestran
+   tal cual: el texto global en mayúsculas esconde lo que realmente hay
+   escrito y quien lo captura no puede confirmar qué está guardando. */
+.name-field {
+  text-transform: none;
+}
+
 .password-toggle {
   position: absolute;
   right: 4px;

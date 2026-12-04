@@ -794,7 +794,7 @@ export default function Admin({ seccion = 'personal' }) {
                   </label>
                   <input
                     type="text"
-                    className={`form-input ${erroresUsuario.nombre ? 'is-invalid' : ''}`}
+                    className={`form-input name-field ${erroresUsuario.nombre ? 'is-invalid' : ''}`}
                     placeholder="Nombre y apellido"
                     value={nuevoUsuario.nombre}
                     onChange={e => {
@@ -1252,7 +1252,7 @@ export default function Admin({ seccion = 'personal' }) {
                       <label className="form-label">Conductor Habitual (motorista)</label>
                       <input
                         type="text"
-                        className="form-input"
+                        className="form-input name-field"
                         value={nuevoVehiculo.conductorHabitual}
                         onChange={e => setNuevoVehiculo({
                           ...nuevoVehiculo,
