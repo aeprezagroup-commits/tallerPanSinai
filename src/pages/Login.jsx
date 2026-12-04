@@ -219,7 +219,7 @@ export default function Login() {
                   <input
                     id="input-usuario"
                     type="text"
-                    className="form-input"
+                    className="form-input username-field"
                     value={usuario}
                     onChange={(e) => setUsuario(e.target.value)}
                     placeholder="Usuario"

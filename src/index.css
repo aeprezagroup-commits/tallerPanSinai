@@ -992,8 +992,12 @@ button:disabled:hover {
   box-shadow: none;
 }
 
+/* Las credenciales se muestran tal cual, con mayúsculas y minúsculas:
+   si el usuario o la clave se vieran todo en mayúsculas, quien los escribe
+   escribiría mal al iniciar sesión (la distinción importa en las claves). */
 input[type='password'],
-.password-field {
+.password-field,
+.username-field {
   text-transform: none;
 }
 

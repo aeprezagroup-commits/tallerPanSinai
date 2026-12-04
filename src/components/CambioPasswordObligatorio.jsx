@@ -109,7 +109,7 @@ export default function CambioPasswordObligatorio() {
               <input
                 id="nueva-password"
                 type={verPassword ? 'text' : 'password'}
-                className="form-input"
+                className="form-input password-field"
                 value={nueva}
                 onChange={(e) => { setNueva(e.target.value); setError(''); }}
                 placeholder="••••••••"
@@ -144,7 +144,7 @@ export default function CambioPasswordObligatorio() {
               <input
                 id="confirmar-password"
                 type={verPassword ? 'text' : 'password'}
-                className="form-input"
+                className="form-input password-field"
                 value={confirmar}
                 onChange={(e) => { setConfirmar(e.target.value); setError(''); }}
                 placeholder="••••••••"

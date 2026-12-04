@@ -1611,7 +1611,10 @@ export default function Admin({ seccion = 'personal' }) {
                     fontFamily: 'var(--font-mono)',
                     color: 'var(--color-accent)',
                     userSelect: 'all',
-                    wordBreak: 'break-all'
+                    wordBreak: 'break-all',
+                    /* Texto real: la clave tiene mayúsculas y minúsculas y
+                       debe verse tal cual para poder escribirla al iniciar. */
+                    textTransform: 'none'
                   }}>
                     {reinicioPassword.temporal}
                   </code>

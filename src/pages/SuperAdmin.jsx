@@ -334,7 +334,7 @@ export default function SuperAdmin() {
                 <label style={{ fontSize: 11.5, opacity: 0.8, display: 'block' }}>
                   Usuario
                   <input
-                    className="form-input"
+                    className="form-input username-field"
                     value={nombreSoporte}
                     onChange={e => setNombreSoporte(e.target.value)}
                     style={{ minWidth: 160 }}
