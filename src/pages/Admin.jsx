@@ -30,7 +30,7 @@ import {
   obtenerFlotaVehiculos, registrarVehiculoCatalogo, eliminarVehiculoCatalogo,
   generarPlantillaCSV, prepararImportacionVehiculosCSV, aplicarImportacionVehiculosCSV,
   decodificarCSVBuffer, obtenerConductores,
-  RUTAS_PREDETERMINADAS, DEPARTAMENTOS_EL_SALVADOR, centroCostoPorDepartamento,
+  DEPARTAMENTOS_EL_SALVADOR, centroCostoPorDepartamento,
   obtenerRutasPorDepartamento, ANIOS_VEHICULO, opcionesCatalogo
 } from '../services/vehiculosService';
 import { CENTROS_COSTO } from '../services/gastosService';
@@ -222,7 +222,11 @@ export default function Admin({ seccion = 'personal' }) {
       sexo: u.sexo || '',
       telefono: soloDigitos(u.telefono || ''),
       departamento: u.departamento || '',
-      rutas: Array.isArray(u.rutas) ? u.rutas : []
+      // Sólo se conservan las rutas del departamento del usuario: una ruta
+      // de otra zona queda ocultas en los chips pero se guardaría, y la app
+      // la tomaría como su zona real (las rutas tienen prioridad).
+      rutas: (Array.isArray(u.rutas) ? u.rutas : [])
+        .filter(r => !u.departamento || obtenerRutasPorDepartamento(u.departamento).includes(r))
     };
     setNuevoUsuario(base);
     setUsuarioBase({ ...base, rutas: [...base.rutas] });
@@ -916,7 +920,19 @@ export default function Admin({ seccion = 'personal' }) {
                   <select
                     className="form-select"
                     value={nuevoUsuario.departamento}
-                    onChange={e => setNuevoUsuario({ ...nuevoUsuario, departamento: e.target.value })}
+                    onChange={e => {
+                      const depto = e.target.value;
+                      const permitidas = obtenerRutasPorDepartamento(depto);
+                      const rutasActuales = Array.isArray(nuevoUsuario.rutas) ? nuevoUsuario.rutas : [];
+                      // Al cambiar de departamento se descartan las rutas que ya no
+                      // pertenecen a la zona elegida: si quedaran guardadas, el usuario
+                      // seguiría viendo rutas de otro departamento (la app prioriza rutas).
+                      setNuevoUsuario({
+                        ...nuevoUsuario,
+                        departamento: depto,
+                        rutas: depto ? rutasActuales.filter(r => permitidas.includes(r)) : rutasActuales
+                      });
+                    }}
                   >
                     <option value="">— Sin departamento (no filtra por depto.) —</option>
                     {DEPARTAMENTOS_EL_SALVADOR.map(d => (
@@ -1271,7 +1287,16 @@ export default function Admin({ seccion = 'personal' }) {
                       <select
                         className="form-input"
                         value={nuevoVehiculo.departamento || ''}
-                        onChange={e => setNuevoVehiculo({ ...nuevoVehiculo, departamento: e.target.value })}
+                        onChange={e => {
+                          const depto = e.target.value;
+                          const permitidas = obtenerRutasPorDepartamento(depto);
+                          // La ruta debe corresponder al departamento elegido: si no,
+                          // se limpia para no dejar una asignación que no se muestra.
+                          const rutaValida = depto && nuevoVehiculo.ruta && !permitidas.includes(nuevoVehiculo.ruta)
+                            ? ''
+                            : nuevoVehiculo.ruta;
+                          setNuevoVehiculo({ ...nuevoVehiculo, departamento: depto, ruta: rutaValida });
+                        }}
                       >
                         <option value="">— Seleccione el departamento —</option>
                         {opcionesCatalogo(DEPARTAMENTOS_EL_SALVADOR, nuevoVehiculo.departamento).map(d => (
@@ -1287,7 +1312,7 @@ export default function Admin({ seccion = 'personal' }) {
                         onChange={e => setNuevoVehiculo({ ...nuevoVehiculo, ruta: e.target.value })}
                       >
                         <option value="">— Seleccione la ruta —</option>
-                        {opcionesCatalogo(RUTAS_PREDETERMINADAS, nuevoVehiculo.ruta).map(r => (
+                        {opcionesCatalogo(obtenerRutasPorDepartamento(nuevoVehiculo.departamento), nuevoVehiculo.ruta).map(r => (
                           <option key={r} value={r}>{r}</option>
                         ))}
                       </select>
@@ -1452,7 +1477,7 @@ export default function Admin({ seccion = 'personal' }) {
                         onChange={e => setAsignacionVehiculo({ ...asignacionVehiculo, ruta: e.target.value })}
                       >
                         <option value="">— Seleccione la ruta —</option>
-                        {opcionesCatalogo(RUTAS_PREDETERMINADAS, asignacionVehiculo.ruta).map(r => (
+                        {opcionesCatalogo(obtenerRutasPorDepartamento(asignacionVehiculo.departamento), asignacionVehiculo.ruta).map(r => (
                           <option key={r} value={r}>{r}</option>
                         ))}
                       </select>
@@ -1463,11 +1488,19 @@ export default function Admin({ seccion = 'personal' }) {
                       <select
                         className="form-input"
                         value={asignacionVehiculo.departamento || ''}
-                        onChange={e => setAsignacionVehiculo({
-                          ...asignacionVehiculo,
-                          departamento: e.target.value,
-                          centroCosto: centroCostoPorDepartamento(e.target.value)
-                        })}
+                        onChange={e => {
+                          const depto = e.target.value;
+                          const permitidas = obtenerRutasPorDepartamento(depto);
+                          const rutaValida = depto && asignacionVehiculo.ruta && !permitidas.includes(asignacionVehiculo.ruta)
+                            ? ''
+                            : asignacionVehiculo.ruta;
+                          setAsignacionVehiculo({
+                            ...asignacionVehiculo,
+                            departamento: depto,
+                            ruta: rutaValida,
+                            centroCosto: centroCostoPorDepartamento(depto)
+                          });
+                        }}
                       >
                         <option value="">— Seleccione el departamento —</option>
                         {opcionesCatalogo(DEPARTAMENTOS_EL_SALVADOR, asignacionVehiculo.departamento).map(d => (

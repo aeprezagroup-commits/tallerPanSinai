@@ -16,8 +16,8 @@ import {
 import ResumenErrores from '../components/ResumenErrores';
 import {
   obtenerFlotaVehiculos, actualizarVehiculoCatalogo, eliminarVehiculoCatalogo,
-  RUTAS_PREDETERMINADAS, DEPARTAMENTOS_EL_SALVADOR, centroCostoPorDepartamento,
-  opcionesCatalogo, ANIOS_VEHICULO, obtenerConductores,
+  DEPARTAMENTOS_EL_SALVADOR, centroCostoPorDepartamento,
+  opcionesCatalogo, ANIOS_VEHICULO, obtenerConductores, obtenerRutasPorDepartamento,
 } from '../services/vehiculosService';
 import {
   obtenerFotosBase, guardarFotosBase, eliminarFotosVehiculo
@@ -548,7 +548,13 @@ export default function VehiculoDetalle() {
               </Campo>
               <Campo id="f-depto" label="Departamento">
                 <select id="f-depto" className="form-input" value={form.departamento || ''}
-                  onChange={e => setCampo('departamento', e.target.value)}>
+                  onChange={e => {
+                    const depto = e.target.value;
+                    const permitidas = obtenerRutasPorDepartamento(depto);
+                    // La ruta debe pertenecer al departamento elegido: si no, se limpia.
+                    const rutaValida = depto && form.ruta && !permitidas.includes(form.ruta) ? '' : form.ruta;
+                    setForm(prev => ({ ...prev, departamento: depto, ruta: rutaValida }));
+                  }}>
                   <option value="">— Seleccione el departamento —</option>
                   {opcionesCatalogo(DEPARTAMENTOS_EL_SALVADOR, form.departamento).map(d => (
                     <option key={d} value={d}>{d}</option>
@@ -559,7 +565,7 @@ export default function VehiculoDetalle() {
                 <select id="f-ruta" className="form-input" value={form.ruta || ''}
                   onChange={e => setCampo('ruta', e.target.value)}>
                   <option value="">— Seleccione la ruta —</option>
-                  {opcionesCatalogo(RUTAS_PREDETERMINADAS, form.ruta).map(r => (
+                  {opcionesCatalogo(obtenerRutasPorDepartamento(form.departamento), form.ruta).map(r => (
                     <option key={r} value={r}>{r}</option>
                   ))}
                 </select>

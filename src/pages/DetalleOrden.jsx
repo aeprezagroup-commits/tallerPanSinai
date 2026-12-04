@@ -22,7 +22,7 @@ import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { puedeVerOrden, puedeModificarOrden, ordenCompleta, puedeReactivarOrden, puedeCambiarEstadoActividad, apoyosDeOrden } from '../services/permisosService';
 import { obtenerMecanicosActivos } from '../services/usuariosService';
-import { DEPARTAMENTOS_EL_SALVADOR, RUTAS_PREDETERMINADAS, ANIOS_VEHICULO, opcionesCatalogo } from '../services/vehiculosService';
+import { DEPARTAMENTOS_EL_SALVADOR, obtenerRutasPorDepartamento, ANIOS_VEHICULO, opcionesCatalogo } from '../services/vehiculosService';
 import { opcionesArea } from '../constants/areas';
 import { formatearDinero, formatearMiles, formatoKmEntrada, soloDigitos, filtrarVIN, validarVIN, soloDinero } from '../utils/formato';
 import StatusBadge from '../components/StatusBadge';
@@ -253,8 +253,26 @@ export default function DetalleOrden() {
             : name === 'marca' || name === 'conductorEntrega' ? filtrarTexto(value)
               : name === 'modelo' || name === 'numMotor' ? filtrarAlfanumerico(value)
                 : value;
-    setFormEdit(prev => ({ ...prev, [name]: filtrado }));
+    setFormEdit(prev => {
+      const siguiente = { ...prev, [name]: filtrado };
+      // Al cambiar el departamento, la ruta debe quedar dentro de esa zona:
+      // si no pertenece, se limpia para no guardar una asignación que el
+      // formulario ya no permite elegir.
+      if (name === 'departamento') {
+        const permitidas = obtenerRutasPorDepartamento(filtrado);
+        if (siguiente.ruta && !permitidas.includes(siguiente.ruta)) {
+          siguiente.ruta = '';
+        }
+      }
+      return siguiente;
+    });
   };
+
+  // Rutas visibles en la edición: sólo las del departamento elegido. El valor
+  // que ya trae la orden se conserva como opción para no ocultar datos.
+  const deptoEdit = formEdit.departamento || orden.departamento || 'San Salvador';
+  const rutasEdit = obtenerRutasPorDepartamento(deptoEdit);
+  const rutaEdit = formEdit.ruta ?? orden.ruta ?? '';
 
   const apoyosForm = (Array.isArray(formEdit.mecanicosApoyo) && formEdit.mecanicosApoyo.length > 0)
     ? formEdit.mecanicosApoyo
@@ -379,7 +397,9 @@ export default function DetalleOrden() {
         anio: formEdit.anio,
         kilometraje: formEdit.kilometraje ? Number(formEdit.kilometraje) : (orden.kilometraje || null),
         departamento: formEdit.departamento || orden.departamento,
-        ruta: formEdit.ruta || orden.ruta,
+        // `??` conserva una ruta vacía si el usuario la limpió al cambiar de
+        // departamento (con `||` volvería a la ruta anterior, que ya no aplica).
+        ruta: formEdit.ruta ?? orden.ruta,
         ...(isAdmin ? {
           costoRepuestos: cRep,
           costoManoObra: cMo,
@@ -821,11 +841,12 @@ export default function DetalleOrden() {
                 <label className="form-label">Ruta de Distribución</label>
                 <select
                   name="ruta"
-                  value={formEdit.ruta || orden.ruta || 'Ruta 01 - San Salvador Centro & Escalerón'}
+                  value={rutaEdit}
                   onChange={handleEditChange}
                   className="form-select"
                 >
-                  {RUTAS_PREDETERMINADAS.map(r => (
+                  <option value="">— Seleccione la ruta —</option>
+                  {opcionesCatalogo(rutasEdit, rutaEdit).map(r => (
                     <option key={r} value={r}>{r}</option>
                   ))}
                 </select>
