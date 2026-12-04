@@ -1086,17 +1086,15 @@ export default function Admin({ seccion = 'personal' }) {
                     >
                       {u.activo === false ? 'Activar' : 'Inactivar'}
                     </button>
-                    {u.id !== 'user-admin' && (
-                      <button
-                        type="button"
-                        className="btn-card-action btn-card-danger"
-                        disabled={u.activo === false}
-                        onClick={() => handleEliminarUsuario(u.id, u.nombre)}
-                        title={u.activo === false ? 'Usuario inactivo: reactívalo para poder gestionarlo' : 'Eliminar usuario del sistema'}
-                      >
-                        <TbTrash size={13} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="btn-card-action btn-card-danger"
+                      disabled={u.activo === false}
+                      onClick={() => handleEliminarUsuario(u.id, u.nombre)}
+                      title={u.activo === false ? 'Usuario inactivo: reactívalo para poder gestionarlo' : 'Eliminar usuario del sistema'}
+                    >
+                      <TbTrash size={13} />
+                    </button>
                   </div>
                 </div>
               ))}

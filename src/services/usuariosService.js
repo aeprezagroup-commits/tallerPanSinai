@@ -10,81 +10,10 @@ export function esSuperAdmin(usuario) {
   return usuario?.rol === ROL_SUPER_ADMIN;
 }
 
-// Semilla inicial (sólo se usa si Firestore está vacío o en modo local).
-// Las contraseñas se guardan ya hasheadas con bcrypt para que el texto plano
-// de acceso nunca viaje dentro del bundle de producción.
-const USUARIOS_INICIALES = [
-  {
-    id: 'user-admin',
-    nombre: 'Ing. Alejandro Preza',
-    email: 'admin@pansinai.com',
-    password: '$2b$10$TKvSc11Olgo7DE4IQ2qf5.O41E1irkatTs4q7UHolLUbrczoKBjGm',
-    rol: 'admin', 
-    cargo: 'Jefe de Taller / Administrador',
-    telefono: '+503 7245-8810',
-    activo: true
-  },
-  {
-    id: 'user-carlos',
-    nombre: 'Carlos López',
-    email: 'carlos@pansinai.com',
-    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
-    rol: 'mecanico',
-    cargo: 'Especialista en Suspensión y Dirección',
-    telefono: '+503 7018-3426',
-    activo: true
-  },
-  {
-    id: 'user-juan',
-    nombre: 'Juan Martínez',
-    email: 'juan@pansinai.com',
-    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
-    rol: 'mecanico',
-    cargo: 'Técnico Motor Diésel y Transmisión',
-    telefono: '+503 7692-4051',
-    activo: true
-  },
-  {
-    id: 'user-pedro',
-    nombre: 'Pedro Hernández',
-    email: 'pedro@pansinai.com',
-    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
-    rol: 'mecanico',
-    cargo: 'Técnico Electricista y Diagnóstico Computarizado',
-    telefono: '+503 7483-9267',
-    activo: true
-  },
-  {
-    id: 'user-miguel',
-    nombre: 'Miguel Ángel Reyes',
-    email: 'miguel@pansinai.com',
-    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
-    rol: 'mecanico',
-    cargo: 'Técnico en Sistema de Frenos y Neumática',
-    telefono: '+503 7156-8394',
-    activo: true
-  },
-  {
-    id: 'user-roberto',
-    nombre: 'Roberto Flores',
-    email: 'roberto@pansinai.com',
-    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
-    rol: 'mecanico',
-    cargo: 'Mecánico de Mantenimiento Preventivo',
-    telefono: '+503 7824-6105',
-    activo: true
-  },
-  {
-    id: 'user-recepcion',
-    nombre: 'Karla Guardado',
-    email: 'encargada@pansinai.com',
-    password: '$2b$10$YhuDOw4MWbZxElaTlN1fVuNew8TV.KJCZh5UMJnGJLg0EflAW3n9C',
-    rol: 'encargado',
-    cargo: 'Encargada de Taller y Asignación de Personal',
-    telefono: '+503 7309-5278',
-    activo: true
-  }
-];
+// Sin semilla de usuarios: la base real vive en Firestore y los accesos se
+// crean desde Personal. Dejar aquí cuentas de demostración hacía que
+// volvieran a aparecer si la colección quedaba vacía.
+const USUARIOS_INICIALES = [];
 
 const repoUsuarios = crearRepositorio({
   coleccion: 'usuarios',
@@ -119,6 +48,23 @@ function migrarZonas(usuarios) {
   return { usuarios, cambio };
 }
 
+// Los nombres se guardan en MAYÚSCULAS: es como se ven en pantalla (la
+// interfaz aplica text-transform) y así el usuario reconoce su nombre tal
+// cual lo escribe al iniciar sesión. El login compara sin distinguir
+// mayúsculas, por lo que cambiar el formato no afecta el acceso.
+function migrarNombresMayusculas(usuarios) {
+  let cambio = false;
+  usuarios.forEach((u) => {
+    const nombre = String(u.nombre || '');
+    const enMayusculas = nombre.toUpperCase();
+    if (nombre !== enMayusculas) {
+      u.nombre = enMayusculas;
+      cambio = true;
+    }
+  });
+  return { usuarios, cambio };
+}
+
 export function zonaDelUsuario(usuario) {
   if (!usuario) return { departamento: '', rutas: [] };
   const rutas = Array.isArray(usuario.rutas) ? usuario.rutas.filter(Boolean) : [];
@@ -143,11 +89,12 @@ export function obtenerUsuarios() {
     const datos = repoUsuarios.obtener();
     const r1 = migrarRoles(datos);
     const r2 = migrarZonas(r1.usuarios);
-    if (r1.cambio || r2.cambio) {
-      guardarUsuarios(r2.usuarios);
-      r2.usuarios.forEach((u) => repoUsuarios.persistirUno(u));
+    const r3 = migrarNombresMayusculas(r2.usuarios);
+    if (r1.cambio || r2.cambio || r3.cambio) {
+      guardarUsuarios(r3.usuarios);
+      r3.usuarios.forEach((u) => repoUsuarios.persistirUno(u));
     }
-    return r2.usuarios;
+    return r3.usuarios;
   } catch {
     return USUARIOS_INICIALES;
   }
@@ -198,7 +145,7 @@ export function obtenerMecanicosActivos() {
 }
 
 export async function crearCuentaSoporte({ nombre = 'admin', password, por = '' } = {}) {
-  const nombreNorm = String(nombre || '').trim();
+  const nombreNorm = String(nombre || '').trim().toUpperCase();
   if (nombreNorm.length < 3) {
     throw new Error('El nombre de la cuenta de soporte debe tener al menos 3 caracteres.');
   }
@@ -270,7 +217,9 @@ export async function agregarUsuario(nuevoUsuario) {
   }
 
   const { password: passwordCruda, ...datosEntrada } = nuevoUsuario;
-  const nombreNorm = (datosEntrada.nombre || '').trim();
+  // Se guarda en MAYÚSCULAS: es como se ve en pantalla y así el usuario
+  // reconoce su nombre al iniciar sesión.
+  const nombreNorm = (datosEntrada.nombre || '').trim().toUpperCase();
   if (!nombreNorm || nombreNorm.length < 3) {
     throw new Error('El nombre completo es obligatorio y debe tener al menos 3 caracteres.');
   }
@@ -357,7 +306,7 @@ export async function actualizarUsuario(id, datos) {
 
   const { password: passwordCruda, ...cambios } = datos;
   if (cambios.nombre !== undefined) {
-    const nombreNorm = cambios.nombre.trim();
+    const nombreNorm = cambios.nombre.trim().toUpperCase();
     if (!nombreNorm || nombreNorm.length < 3) {
       throw new Error('El nombre completo debe tener al menos 3 caracteres.');
     }
