@@ -139,26 +139,48 @@ export default function PanelCatalogos({ soloRutas = false }) {
   };
 
   const [nuevaRuta, setNuevaRuta] = useState('');
+  const [nuevaRutaDepto, setNuevaRutaDepto] = useState('');
+
+  // Cada ruta tiene UN departamento. Si una ruta quedó en varios (datos
+  // antiguos), se muestra "Varios departamentos" hasta que se elija uno.
+  const deptosDeRuta = (ruta) => Object.entries(rutas.porDepartamento)
+    .filter(([, lista]) => Array.isArray(lista) && lista.includes(ruta))
+    .map(([d]) => d);
+
+  const asignarDeptoRuta = (ruta, depto) => {
+    setRutas(r => {
+      const porDepartamento = Object.fromEntries(
+        Object.entries(r.porDepartamento).map(([d, lista]) => [
+          d,
+          (Array.isArray(lista) ? lista : []).filter(x => x !== ruta),
+        ]),
+      );
+      if (depto) porDepartamento[depto] = [...(porDepartamento[depto] || []), ruta];
+      return { ...r, porDepartamento };
+    });
+    marcar('rutas');
+  };
+
   const agregarRuta = () => {
     const valor = nuevaRuta.trim();
     if (!valor) return;
+    if (!nuevaRutaDepto) {
+      addToast('Elija el departamento de la nueva ruta', 'warning');
+      return;
+    }
     if (rutas.predeterminadas.some(r => r.toLowerCase() === valor.toLowerCase())) {
       addToast('Esa ruta ya está en el catálogo', 'warning');
       return;
     }
-    setRutas(r => ({ ...r, predeterminadas: [...r.predeterminadas, valor] }));
+    setRutas(r => ({
+      ...r,
+      predeterminadas: [...r.predeterminadas, valor],
+      porDepartamento: {
+        ...r.porDepartamento,
+        [nuevaRutaDepto]: [...(r.porDepartamento[nuevaRutaDepto] || []), valor],
+      },
+    }));
     setNuevaRuta('');
-    marcar('rutas');
-  };
-
-  const [deptoSel, setDeptoSel] = useState(DEPARTAMENTOS_EL_SALVADOR[0]);
-  const rutasDelDepto = rutas.porDepartamento[deptoSel] || [];
-  const alternarRutaDepto = (ruta) => {
-    setRutas(r => {
-      const actual = r.porDepartamento[deptoSel] || [];
-      const lista = actual.includes(ruta) ? actual.filter(x => x !== ruta) : [...actual, ruta];
-      return { ...r, porDepartamento: { ...r.porDepartamento, [deptoSel]: lista } };
-    });
     marcar('rutas');
   };
 
@@ -329,6 +351,18 @@ export default function PanelCatalogos({ soloRutas = false }) {
           Object.entries(rutas.porDepartamento)
             .map(([d, lista]) => [d, (Array.isArray(lista) ? lista : []).filter(r => maestras.includes(r))]),
         );
+        // Cada ruta debe tener departamento: sin él no aparece en ningún
+        // formulario (ni en Personal ni en vehículos/órdenes).
+        const sinDepto = maestras.filter(
+          r => !Object.values(porDepartamento).some(lista => lista.includes(r)),
+        );
+        if (sinDepto.length > 0) {
+          addToast(
+            `Falta asignar departamento en ${sinDepto.length} ruta(s): ${sinDepto.slice(0, 3).join(', ')}${sinDepto.length > 3 ? '…' : ''}`,
+            'warning',
+          );
+          return;
+        }
         await guardarCatalogoRutas({ predeterminadas: maestras, porDepartamento, por });
       } else if (pestanaActiva === 'areas') {
         const lista = areas.areas.map(a => a.trim()).filter(Boolean);
@@ -393,84 +427,84 @@ export default function PanelCatalogos({ soloRutas = false }) {
       </div>
 
       {pestanaActiva === 'rutas' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 18 }}>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>
-              RUTAS ({rutas.predeterminadas.length})
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 320, overflowY: 'auto', paddingRight: 4 }}>
-              {rutas.predeterminadas.map((ruta, i) => (
-                <div key={`ruta-${i}`} style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+            RUTAS Y SU DEPARTAMENTO ({rutas.predeterminadas.length})
+          </div>
+          <div style={{ fontSize: 11.5, opacity: 0.65, marginBottom: 10 }}>
+            Cada ruta pertenece a un departamento. Al asignar zona en Personal, y al elegir la
+            ruta en vehículos y órdenes, sólo se listan las rutas de ese departamento.
+          </div>
+
+          <div style={{
+            display: 'flex', gap: 7, alignItems: 'center', fontSize: 10.5, fontWeight: 800,
+            textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--color-text-muted)',
+            padding: '0 2px 6px',
+          }}>
+            <span style={{ flex: '1 1 180px' }}>Ruta</span>
+            <span style={{ flex: '0 1 200px' }}>Departamento</span>
+            <span style={{ width: 30 }} />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 340, overflowY: 'auto', paddingRight: 4 }}>
+            {rutas.predeterminadas.map((ruta, i) => {
+              const deptos = deptosDeRuta(ruta);
+              const valorDepto = deptos.length === 1 ? deptos[0] : (deptos.length > 1 ? '__VARIOS__' : '');
+              return (
+                <div key={`ruta-${i}`} style={{ display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap' }}>
                   <input
                     className="form-input"
                     value={ruta}
                     onChange={e => editarRuta(i, e.target.value)}
                     aria-label={`Ruta ${i + 1}`}
+                    style={{ flex: '1 1 180px' }}
                   />
+                  <select
+                    className="form-select"
+                    value={valorDepto}
+                    onChange={e => { if (e.target.value !== '__VARIOS__') asignarDeptoRuta(ruta, e.target.value); }}
+                    aria-label={`Departamento de ${ruta}`}
+                    style={{ flex: '0 1 200px' }}
+                  >
+                    <option value="">— Sin departamento —</option>
+                    {deptos.length > 1 && (
+                      <option value="__VARIOS__">{`Varios departamentos (${deptos.length})`}</option>
+                    )}
+                    {DEPARTAMENTOS_EL_SALVADOR.map(d => <option key={d} value={d}>{d}</option>)}
+                  </select>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => eliminarRuta(i, ruta)} title="Eliminar ruta">
                     <TbTrash size={14} />
                   </button>
                 </div>
-              ))}
-              {rutas.predeterminadas.length === 0 && (
-                <div style={{ fontSize: 12, opacity: 0.6 }}>No hay rutas en el catálogo.</div>
-              )}
-            </div>
-            <div style={{ display: 'flex', gap: 7, marginTop: 10 }}>
-              <input
-                className="form-input"
-                placeholder="Nueva ruta de camiones…"
-                value={nuevaRuta}
-                onChange={e => setNuevaRuta(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); agregarRuta(); } }}
-              />
-              <button type="button" className="btn btn-sm btn-primary" onClick={agregarRuta}>
-                <TbPlus size={14} /> Agregar
-              </button>
-            </div>
+              );
+            })}
+            {rutas.predeterminadas.length === 0 && (
+              <div style={{ fontSize: 12, opacity: 0.6 }}>No hay rutas en el catálogo.</div>
+            )}
           </div>
 
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>RUTAS VÁLIDAS POR DEPARTAMENTO</div>
+          <div style={{ display: 'flex', gap: 7, marginTop: 10, flexWrap: 'wrap' }}>
+            <input
+              className="form-input"
+              placeholder="Nueva ruta de camiones…"
+              value={nuevaRuta}
+              onChange={e => setNuevaRuta(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); agregarRuta(); } }}
+              style={{ flex: '1 1 180px' }}
+            />
             <select
               className="form-select"
-              value={deptoSel}
-              onChange={e => setDeptoSel(e.target.value)}
-              style={{ marginBottom: 10 }}
+              value={nuevaRutaDepto}
+              onChange={e => setNuevaRutaDepto(e.target.value)}
+              aria-label="Departamento de la nueva ruta"
+              style={{ flex: '0 1 200px' }}
             >
+              <option value="">— Departamento —</option>
               {DEPARTAMENTOS_EL_SALVADOR.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
-            <div style={{ fontSize: 11.5, opacity: 0.65, marginBottom: 8 }}>
-              Solo las rutas marcadas aparecen al asignar zona a una persona en Personal.
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 260, overflowY: 'auto' }}>
-              {rutas.predeterminadas.map(ruta => {
-                const activa = rutasDelDepto.includes(ruta);
-                return (
-                  <label
-                    key={ruta}
-                    style={{
-                      display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 12.5,
-                      padding: '7px 9px', borderRadius: 8, cursor: 'pointer',
-                      border: `1px solid ${activa ? 'rgba(47,191,113,0.45)' : 'var(--color-border)'}`,
-                      background: activa ? 'rgba(47,191,113,0.08)' : 'transparent',
-                      textTransform: 'none',
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={activa}
-                      onChange={() => alternarRutaDepto(ruta)}
-                      style={{ marginTop: 2 }}
-                    />
-                    <span>{ruta}</span>
-                  </label>
-                );
-              })}
-              {rutas.predeterminadas.length === 0 && (
-                <div style={{ fontSize: 12, opacity: 0.6 }}>Agrega rutas primero para asignarlas por departamento.</div>
-              )}
-            </div>
+            <button type="button" className="btn btn-sm btn-primary" onClick={agregarRuta}>
+              <TbPlus size={14} /> Agregar
+            </button>
           </div>
         </div>
       )}
