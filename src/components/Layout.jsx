@@ -50,7 +50,7 @@ export default function Layout() {
   const { addToast, confirm } = useToast();
   const navigate = useNavigate();
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     const salir = await confirm({
       title: '¿Cerrar sesión del sistema?',
       message: `¿Estás seguro de que deseas salir del sistema, ${currentUser?.nombre || ''}?`,
@@ -64,7 +64,7 @@ export default function Layout() {
       addToast('Sesión finalizada correctamente. ¡Hasta pronto!', 'info');
       navigate('/');
     }
-  };
+  }, [confirm, currentUser, logout, addToast, navigate]);
 
   const toggleSidebar = useCallback(() => {
     setSidebarOpen(prev => {
@@ -104,12 +104,14 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [toggleSidebar]);
 
-  const closeSidebar = () => {
+  const closeSidebar = useCallback(() => {
     setSidebarOpen(false);
     if (typeof window !== 'undefined' && window.innerWidth >= 768) {
       localStorage.setItem('pan_sinai_sidebar_open', JSON.stringify(false));
     }
-  };
+  }, []);
+
+  const cerrarPaleta = useCallback(() => setCommandPaletteOpen(false), []);
 
   if (!currentUser) {
     return <Navigate to="/" replace />;
@@ -253,7 +255,7 @@ export default function Layout() {
 
       <CommandPalette
         isOpen={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
+        onClose={cerrarPaleta}
       />
 
     </div>

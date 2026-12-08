@@ -383,79 +383,127 @@ export async function actualizarOrden(id, datos) {
   }
 }
 
-export async function cambiarEstado(id, nuevoEstado, usuario = 'Administrador', motivo = '') {
-  const orden = await obtenerOrden(id);
-  if (!orden) throw new Error('Orden no encontrada');
-
-  const permitidos = TRANSICIONES_VALIDAS[orden.estado] || [];
-  if (permitidos.length > 0 && !permitidos.includes(nuevoEstado)) {
-    throw new Error(`Transición no válida de '${orden.estado}' a '${nuevoEstado}'.`);
+// Lee y escribe la orden de forma ATÓMICA. Todas las operaciones de estado y
+// de cronómetro hacían leer → mutar → reescribir con updateDoc plano: dos
+// pestañas (o dobles clics) se pisaban y la última escritura sobrevivía con la
+// lectura vieja — transiciones inválidas, tiempos acumulados dos veces o
+// entradas de historial duplicadas.
+// El mutador recibe la orden vigente y devuelve los campos a guardar; si
+// lanza, la transacción se revierte y el error llega al caller sin escribir
+// nada. Las ramas de Firebase y local comparten la misma validación.
+async function mutarOrden(id, mutador) {
+  if (isFirebaseConfigured && db) {
+    const ref = doc(db, ORDERS_COLLECTION, String(id));
+    let cambios = null;
+    const orden = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error('Orden no encontrada');
+      const actual = { id: snap.id, ...snap.data() };
+      const propuestos = mutador(actual) || {};
+      if (Object.keys(propuestos).length > 0) {
+        cambios = propuestos;
+        tx.update(ref, { ...propuestos, actualizadoEn: serverTimestamp() });
+      }
+      return actual;
+    });
+    contarLectura(aproximarBytes(orden));
+    if (cambios) contarEscritura(aproximarBytes(cambios));
+    return orden;
   }
 
-  const nuevoHistorial = [
-    ...(orden.historialEstados || []),
-    {
-      estado: nuevoEstado,
-      fecha: new Date().toISOString(),
-      usuario,
-      motivo: motivo || `Transición a ${nuevoEstado}`
+  const orders = getLocalOrders();
+  const index = orders.findIndex(o => String(o.id) === String(id));
+  if (index === -1) throw new Error('Orden no encontrada');
+  const orden = { ...orders[index] };
+  const propuestos = mutador(orden) || {};
+  if (Object.keys(propuestos).length > 0) {
+    orders[index] = { ...orden, ...propuestos };
+    saveLocalOrders(orders);
+    return orders[index];
+  }
+  return orden;
+}
+
+export async function cambiarEstado(id, nuevoEstado, usuario = 'Administrador', motivo = '') {
+  let contexto = null;
+  const orden = await mutarOrden(id, (actual) => {
+    const permitidos = TRANSICIONES_VALIDAS[actual.estado] || [];
+    if (permitidos.length > 0 && !permitidos.includes(nuevoEstado)) {
+      throw new Error(`Transición no válida de '${actual.estado}' a '${nuevoEstado}'.`);
     }
-  ];
+    contexto = { placa: actual.placa, desde: actual.estado };
+    return {
+      estado: nuevoEstado,
+      historialEstados: [
+        ...(actual.historialEstados || []),
+        {
+          estado: nuevoEstado,
+          fecha: new Date().toISOString(),
+          usuario,
+          motivo: motivo || `Transición a ${nuevoEstado}`
+        }
+      ]
+    };
+  });
 
   registrarBitacora({
     tipo: TIPOS_BITACORA.ORDEN,
     accion: 'estado',
-    detalle: `Cambió la orden ${id} de "${orden.estado}" a "${nuevoEstado}"`,
-    datos: { id, placa: orden.placa, desde: orden.estado, hacia: nuevoEstado, usuario, motivo: motivo || '' },
+    detalle: `Cambió la orden ${id} de "${contexto.desde}" a "${nuevoEstado}"`,
+    datos: { id, placa: contexto.placa, desde: contexto.desde, hacia: nuevoEstado, usuario, motivo: motivo || '' },
   });
 
-  return actualizarOrden(id, {
-    estado: nuevoEstado,
-    historialEstados: nuevoHistorial
-  });
+  return orden;
 }
 
 
 export async function agregarActividad(ordenId, nuevaActividad) {
-  const orden = await obtenerOrden(ordenId);
-  if (!orden) throw new Error('Orden no encontrada');
-
-  const actividades = orden.actividades || [];
-  const actividad = {
-    id: 'act-' + Date.now().toString(36),
-    descripcion: nuevaActividad.descripcion,
-    area: nuevaActividad.area || orden.areaPrincipal || 'General',
-    mecanicoAsignado: nuevaActividad.mecanicoAsignado || orden.mecanicoAsignado || '',
-    estado: 'pendiente',
-    tiempoEstimadoMinutos: Number(nuevaActividad.tiempoEstimadoMinutos) || 60,
-    tiempoRealMinutos: 0,
-    observaciones: nuevaActividad.observaciones || ''
-  };
-
-  actividades.push(actividad);
-  return actualizarOrden(ordenId, { actividades });
+  return mutarOrden(ordenId, (orden) => {
+    const actividad = {
+      id: 'act-' + Date.now().toString(36),
+      descripcion: nuevaActividad.descripcion,
+      area: nuevaActividad.area || orden.areaPrincipal || 'General',
+      mecanicoAsignado: nuevaActividad.mecanicoAsignado || orden.mecanicoAsignado || '',
+      estado: 'pendiente',
+      tiempoEstimadoMinutos: Number(nuevaActividad.tiempoEstimadoMinutos) || 60,
+      tiempoRealMinutos: 0,
+      observaciones: nuevaActividad.observaciones || ''
+    };
+    return { actividades: [...(orden.actividades || []), actividad] };
+  });
 }
 
 export async function actualizarActividad(ordenId, actividadId, datosActualizados) {
-  const orden = await obtenerOrden(ordenId);
-  if (!orden) throw new Error('Orden no encontrada');
-
-  const actividades = (orden.actividades || []).map(act => {
-    if (act.id === actividadId) {
-      return { ...act, ...datosActualizados };
+  return mutarOrden(ordenId, (orden) => {
+    const actividades = orden.actividades || [];
+    if (!actividades.some(act => act.id === actividadId)) {
+      throw new Error('La actividad indicada ya no existe en esta orden.');
     }
-    return act;
+    return {
+      actividades: actividades.map(act => (act.id === actividadId ? { ...act, ...datosActualizados } : act))
+    };
   });
-
-  return actualizarOrden(ordenId, { actividades });
 }
 
 export async function iniciarActividad(ordenId, actividadId, mecanico) {
-  const orden = await obtenerOrden(ordenId);
-  if (!orden) throw new Error('Orden no encontrada');
+  return mutarOrden(ordenId, (orden) => {
+    const actividades = orden.actividades || [];
+    const objetivo = actividades.find(act => act.id === actividadId);
+    if (!objetivo) throw new Error('La actividad indicada ya no existe en esta orden.');
+    if (objetivo.estado === 'finalizado') {
+      throw new Error(`La actividad "${objetivo.descripcion}" ya fue finalizada.`);
+    }
+    // Dos actividades en curso en la misma orden hacen doble cómputo de
+    // horas hombre: aquí se garantiza a nivel de dato, no sólo en la UI.
+    const otraEnCurso = actividades.find(act => act.id !== actividadId && act.estado === 'en_proceso');
+    if (otraEnCurso) {
+      throw new Error(
+        `La actividad "${otraEnCurso.descripcion}" ya está en curso. Páusela o finalícela antes de iniciar otra.`
+      );
+    }
 
-  const actividades = (orden.actividades || []).map(act => {
-    if (act.id === actividadId) {
+    const nuevas = actividades.map(act => {
+      if (act.id !== actividadId) return act;
       return {
         ...act,
         estado: 'en_proceso',
@@ -463,27 +511,33 @@ export async function iniciarActividad(ordenId, actividadId, mecanico) {
         inicioHora: new Date().toISOString(),
         motivoPausa: ''
       };
+    });
+
+    const updates = { actividades: nuevas, trabajoEnCurso: true };
+    if (!orden.trabajoEnCurso || !orden.tiempoInicioTrabajo) {
+      updates.tiempoInicioTrabajo = marcaActual();
     }
-    return act;
+    if (orden.estado === 'ingresado' || orden.estado === 'pendiente_diagnostico' || orden.estado === 'pausado' || orden.estado === 'esperando_repuestos') {
+      updates.estado = 'en_proceso';
+    }
+    return updates;
   });
-
-  const updates = { actividades, trabajoEnCurso: true };
-  if (!orden.trabajoEnCurso || !orden.tiempoInicioTrabajo) {
-    updates.tiempoInicioTrabajo = marcaActual();
-  }
-  if (orden.estado === 'ingresado' || orden.estado === 'pendiente_diagnostico' || orden.estado === 'pausado' || orden.estado === 'esperando_repuestos') {
-    updates.estado = 'en_proceso';
-  }
-
-  return actualizarOrden(ordenId, updates);
 }
 
 export async function pausarActividad(ordenId, actividadId, motivoPausa, observacionesPausa = '') {
-  const orden = await obtenerOrden(ordenId);
-  if (!orden) throw new Error('Orden no encontrada');
+  return mutarOrden(ordenId, (orden) => {
+    const actividades = orden.actividades || [];
+    const objetivo = actividades.find(act => act.id === actividadId);
+    if (!objetivo) throw new Error('La actividad indicada ya no existe en esta orden.');
+    if (objetivo.estado === 'pausado') {
+      throw new Error(`La actividad "${objetivo.descripcion}" ya está pausada.`);
+    }
+    if (objetivo.estado === 'finalizado') {
+      throw new Error(`La actividad "${objetivo.descripcion}" ya fue finalizada; no se puede pausar.`);
+    }
 
-  const actividades = (orden.actividades || []).map(act => {
-    if (act.id === actividadId) {
+    const nuevas = actividades.map(act => {
+      if (act.id !== actividadId) return act;
       const parcial = act.estado === 'en_proceso' ? minutosDesde(act.inicioHora) : 0;
       return {
         ...act,
@@ -493,28 +547,37 @@ export async function pausarActividad(ordenId, actividadId, motivoPausa, observa
         motivoPausa,
         observaciones: observacionesPausa ? `${act.observaciones || ''}\n[Pausa: ${motivoPausa}] ${observacionesPausa}` : act.observaciones
       };
+    });
+
+    const todasPausadasRepuestos = nuevas.every(a => a.estado === 'pausado' && a.motivoPausa === 'esperando_repuestos');
+    const updates = { actividades: nuevas, trabajoEnCurso: false };
+    if (motivoPausa === 'esperando_repuestos' || todasPausadasRepuestos) {
+      updates.estado = 'esperando_repuestos';
+    } else {
+      updates.estado = 'pausado';
     }
-    return act;
+    return updates;
   });
-
-  const todasPausadasRepuestos = actividades.every(a => a.estado === 'pausado' && a.motivoPausa === 'esperando_repuestos');
-  const updates = { actividades, trabajoEnCurso: false };
-  if (motivoPausa === 'esperando_repuestos' || todasPausadasRepuestos) {
-    updates.estado = 'esperando_repuestos';
-  } else {
-    updates.estado = 'pausado';
-  }
-
-  return actualizarOrden(ordenId, updates);
 }
 
 export async function finalizarActividad(ordenId, actividadId, notasFinales = '', minutosRegistrados = 0) {
-  const orden = await obtenerOrden(ordenId);
-  if (!orden) throw new Error('Orden no encontrada');
+  return mutarOrden(ordenId, (orden) => {
+    const actividadesBase = orden.actividades || [];
+    const objetivo = actividadesBase.find(act => act.id === actividadId);
+    if (!objetivo) throw new Error('La actividad indicada ya no existe en esta orden.');
+    // Re-finalizar desde otro dispositivo/clic duplicado volvía a sumar el
+    // tiempo a la orden y reescribía las observaciones.
+    if (objetivo.estado === 'finalizado') {
+      throw new Error(`La actividad "${objetivo.descripcion}" ya fue finalizada.`);
+    }
 
-  let sumaMinutos = 0;
-  const actividades = (orden.actividades || []).map(act => {
-    if (act.id === actividadId) {
+    let sumaMinutos = 0;
+    const actividades = actividadesBase.map(act => {
+      if (act.id !== actividadId) {
+        sumaMinutos += Number(act.tiempoRealMinutos) || 0;
+        return act;
+      }
+
       let tiempoAct;
       if (minutosRegistrados > 0) {
         tiempoAct = minutosRegistrados;
@@ -531,183 +594,207 @@ export async function finalizarActividad(ordenId, actividadId, notasFinales = ''
         inicioHora: null,
         observaciones: notasFinales ? `${act.observaciones || ''}\n[Finalizado]: ${notasFinales}` : act.observaciones
       };
+    });
+
+    const todasFinalizadas = actividades.every(a => a.estado === 'finalizado');
+    const updates = {
+      actividades,
+      tiempoRealMinutos: sumaMinutos
+    };
+
+    if (todasFinalizadas) {
+      updates.estado = 'finalizado';
+      updates.trabajoEnCurso = false;
+      // Al cambiar el estado solo por finalizar actividades, la orden quedaba
+      // 'finalizada' sin rastro en el historial (a diferencia de finalizarTrabajo).
+      if (orden.estado !== 'finalizado') {
+        updates.historialEstados = [
+          ...(orden.historialEstados || []),
+          {
+            estado: 'finalizado',
+            fecha: new Date().toISOString(),
+            usuario: orden.mecanicoAsignado || 'Taller',
+            motivo: 'Todas las actividades de la orden fueron finalizadas'
+          }
+        ];
+      }
     }
-    sumaMinutos += (act.tiempoRealMinutos || 0);
-    return act;
+
+    return updates;
   });
-
-  const todasFinalizadas = actividades.every(a => a.estado === 'finalizado');
-  const updates = {
-    actividades,
-    tiempoRealMinutos: sumaMinutos
-  };
-
-  if (todasFinalizadas) {
-    updates.estado = 'finalizado';
-    updates.trabajoEnCurso = false;
-  }
-
-  return actualizarOrden(ordenId, updates);
 }
 
 export async function iniciarTrabajo(id) {
-  const orden = await obtenerOrden(id);
-  const nuevoHistorial = [
-    ...(orden?.historialEstados || []),
-    {
-      estado: 'en_proceso',
-      fecha: new Date().toISOString(),
-      usuario: orden?.mecanicoAsignado || 'Taller',
-      motivo: 'Inicio general de trabajos mecánicos'
+  return mutarOrden(id, (orden) => {
+    // Doble clic o dos dispositivos: sin esta guarda, cada clic sumaba una
+    // entrada más al historial y reiniciaba el cronómetro.
+    if (orden.estado === 'en_proceso' && orden.trabajoEnCurso) {
+      throw new Error('El trabajo de esta orden ya está en curso.');
     }
-  ];
-
-  return actualizarOrden(id, {
-    estado: 'en_proceso',
-    tiempoInicioTrabajo: marcaActual(),
-    trabajoEnCurso: true,
-    historialEstados: nuevoHistorial
+    return {
+      estado: 'en_proceso',
+      tiempoInicioTrabajo: marcaActual(),
+      trabajoEnCurso: true,
+      historialEstados: [
+        ...(orden.historialEstados || []),
+        {
+          estado: 'en_proceso',
+          fecha: new Date().toISOString(),
+          usuario: orden.mecanicoAsignado || 'Taller',
+          motivo: 'Inicio general de trabajos mecánicos'
+        }
+      ]
+    };
   });
 }
 
 export async function pausarTrabajo(id, minutosAcumulados, motivo = 'esperando_repuestos') {
-  const orden = await obtenerOrden(id);
-  const estadoDestino = motivo === 'esperando_repuestos' ? 'esperando_repuestos' : 'pausado';
-  const nuevoHistorial = [
-    ...(orden?.historialEstados || []),
-    {
-      estado: estadoDestino,
-      fecha: new Date().toISOString(),
-      usuario: orden?.mecanicoAsignado || 'Taller',
-      motivo: `Pausado por: ${motivo}`
+  return mutarOrden(id, (orden) => {
+    if (orden.estado !== 'en_proceso' && !orden.trabajoEnCurso) {
+      throw new Error('Esta orden no tiene trabajo en curso para pausar.');
     }
-  ];
-
-  return actualizarOrden(id, {
-    estado: estadoDestino,
-    motivoPausa: motivo,
-    tiempoRealMinutos: minutosRealesDeOrden(orden, minutosAcumulados),
-    tiempoInicioTrabajo: null,
-    trabajoEnCurso: false,
-    historialEstados: nuevoHistorial
+    const estadoDestino = motivo === 'esperando_repuestos' ? 'esperando_repuestos' : 'pausado';
+    return {
+      estado: estadoDestino,
+      motivoPausa: motivo,
+      tiempoRealMinutos: minutosRealesDeOrden(orden, minutosAcumulados),
+      tiempoInicioTrabajo: null,
+      trabajoEnCurso: false,
+      historialEstados: [
+        ...(orden.historialEstados || []),
+        {
+          estado: estadoDestino,
+          fecha: new Date().toISOString(),
+          usuario: orden.mecanicoAsignado || 'Taller',
+          motivo: `Pausado por: ${motivo}`
+        }
+      ]
+    };
   });
 }
 
 export async function finalizarTrabajo(id, minutosTotal, detalleCierre = {}) {
-  const orden = await obtenerOrden(id);
-  const { trabajoRealizado = '', valeBodega = '', detalleRepuestos = '', repuestos = [], justificacionCierre = '' } = detalleCierre;
-  const resumenRepuestos = repuestos.length
-    ? ` | Repuestos: ${repuestos.map(r => r.descripcion).join(', ')}`
-    : '';
-  const cierreIncompleto = justificacionCierre
-    ? ` | CIERRE INCOMPLETO justificado: ${justificacionCierre}`
-    : '';
-  const nuevoHistorial = [
-    ...(orden?.historialEstados || []),
-    {
-      estado: 'finalizado',
-      fecha: new Date().toISOString(),
-      usuario: orden?.mecanicoAsignado || 'Taller',
-      motivo: trabajoRealizado
-        ? `Trabajo finalizado: ${trabajoRealizado}${valeBodega ? ` | Vale de bodega: ${valeBodega}` : ''}${resumenRepuestos}${cierreIncompleto}`
-        : `Finalización de todas las actividades mecánicas${cierreIncompleto}`
+  return mutarOrden(id, (orden) => {
+    // Un segundo cierre (doble clic u otra pestaña) reescribía el resumen y
+    // agregaba otra entrada de finalización al historial.
+    if (['finalizado', 'listo_entrega', 'entregado'].includes(orden.estado)) {
+      throw new Error(`La orden ya está en estado '${orden.estado}'; no se puede finalizar de nuevo.`);
     }
-  ];
+    const {
+      trabajoRealizado = '', valeBodega = '', detalleRepuestos = '', repuestos = [], justificacionCierre = ''
+    } = detalleCierre;
+    const resumenRepuestos = repuestos.length
+      ? ` | Repuestos: ${repuestos.map(r => r.descripcion).join(', ')}`
+      : '';
+    const cierreIncompleto = justificacionCierre
+      ? ` | CIERRE INCOMPLETO justificado: ${justificacionCierre}`
+      : '';
 
-  return actualizarOrden(id, {
-    estado: 'finalizado',
-    tiempoFinTrabajo: marcaActual(),
-    tiempoRealMinutos: minutosRealesDeOrden(orden, minutosTotal),
-    tiempoInicioTrabajo: null,
-    trabajoEnCurso: false,
-    ...(trabajoRealizado ? { trabajoRealizado } : {}),
-    ...(valeBodega ? { valeBodega } : {}),
-    ...(detalleRepuestos ? { detalleRepuestos } : {}),
-    ...(repuestos.length ? { repuestos } : {}),
-    ...(justificacionCierre ? { justificacionCierre } : {}),
-    ...(trabajoRealizado || valeBodega ? { finalizadoPor: orden?.mecanicoAsignado || 'Taller' } : {}),
-    historialEstados: nuevoHistorial
+    return {
+      estado: 'finalizado',
+      tiempoFinTrabajo: marcaActual(),
+      tiempoRealMinutos: minutosRealesDeOrden(orden, minutosTotal),
+      tiempoInicioTrabajo: null,
+      trabajoEnCurso: false,
+      ...(trabajoRealizado ? { trabajoRealizado } : {}),
+      ...(valeBodega ? { valeBodega } : {}),
+      ...(detalleRepuestos ? { detalleRepuestos } : {}),
+      ...(repuestos.length ? { repuestos } : {}),
+      ...(justificacionCierre ? { justificacionCierre } : {}),
+      ...(trabajoRealizado || valeBodega ? { finalizadoPor: orden.mecanicoAsignado || 'Taller' } : {}),
+      historialEstados: [
+        ...(orden.historialEstados || []),
+        {
+          estado: 'finalizado',
+          fecha: new Date().toISOString(),
+          usuario: orden.mecanicoAsignado || 'Taller',
+          motivo: trabajoRealizado
+            ? `Trabajo finalizado: ${trabajoRealizado}${valeBodega ? ` | Vale de bodega: ${valeBodega}` : ''}${resumenRepuestos}${cierreIncompleto}`
+            : `Finalización de todas las actividades mecánicas${cierreIncompleto}`
+        }
+      ]
+    };
   });
 }
 
 export async function reactivarOrden(id, usuario = 'Taller', justificacion = '') {
-  const orden = await obtenerOrden(id);
-  if (!orden) throw new Error('Orden no encontrada');
-  if (orden.estado !== 'finalizado' && orden.estado !== 'listo_entrega') {
-    throw new Error(`Solo se pueden reactivar órdenes finalizadas o listas para entrega (estado actual: ${orden.estado}).`);
-  }
   const motivo = (justificacion || '').trim();
   if (!motivo) throw new Error('La justificación de reactivación es obligatoria.');
 
-  const nuevoHistorial = [
-    ...(orden.historialEstados || []),
-    {
-      estado: 'en_proceso',
-      fecha: new Date().toISOString(),
-      usuario,
-      motivo: `OT reactivada: ${motivo}`
+  return mutarOrden(id, (orden) => {
+    if (orden.estado !== 'finalizado' && orden.estado !== 'listo_entrega') {
+      throw new Error(`Solo se pueden reactivar órdenes finalizadas o listas para entrega (estado actual: ${orden.estado}).`);
     }
-  ];
-
-  return actualizarOrden(id, {
-    estado: 'en_proceso',
-    trabajoEnCurso: false,
-    tiempoInicioTrabajo: null,
-    historialEstados: nuevoHistorial,
-    reactivaciones: [
-      ...(orden.reactivaciones || []),
-      { fecha: new Date().toISOString(), usuario, justificacion: motivo }
-    ]
+    return {
+      estado: 'en_proceso',
+      trabajoEnCurso: false,
+      tiempoInicioTrabajo: null,
+      historialEstados: [
+        ...(orden.historialEstados || []),
+        {
+          estado: 'en_proceso',
+          fecha: new Date().toISOString(),
+          usuario,
+          motivo: `OT reactivada: ${motivo}`
+        }
+      ],
+      reactivaciones: [
+        ...(orden.reactivaciones || []),
+        { fecha: new Date().toISOString(), usuario, justificacion: motivo }
+      ]
+    };
   });
 }
 
-export async function marcarListoParaEntrega(id) {
-  const orden = await obtenerOrden(id);
-  const nuevoHistorial = [
-    ...(orden?.historialEstados || []),
-    {
-      estado: 'listo_entrega',
-      fecha: new Date().toISOString(),
-      usuario: 'Administración',
-      motivo: 'Control de calidad aprobado, listo para que el motorista retire la unidad'
+export async function marcarListoParaEntrega(id, motivo = '') {
+  return mutarOrden(id, (orden) => {
+    const permitidos = TRANSICIONES_VALIDAS[orden.estado] || [];
+    if (!permitidos.includes('listo_entrega')) {
+      throw new Error(
+        `No se puede pasar a "Listo para Entrega" desde el estado '${orden.estado}'.`
+      );
     }
-  ];
-
-  return actualizarOrden(id, {
-    estado: 'listo_entrega',
-    historialEstados: nuevoHistorial
+    return {
+      estado: 'listo_entrega',
+      historialEstados: [
+        ...(orden.historialEstados || []),
+        {
+          estado: 'listo_entrega',
+          fecha: new Date().toISOString(),
+          usuario: 'Administración',
+          motivo: motivo || 'Control de calidad aprobado, listo para que el motorista retire la unidad'
+        }
+      ]
+    };
   });
 }
 
 export async function cerrarOrden(id, datosCierre) {
-  const orden = await obtenerOrden(id);
-  if (!orden) throw new Error('Orden no encontrada');
-
-  const permitidos = TRANSICIONES_VALIDAS[orden.estado] || [];
-  if (!permitidos.includes('entregado')) {
-    throw new Error(
-      `No se puede entregar una orden en estado '${orden.estado}'. Debe estar "Listo para Entrega".`
-    );
-  }
-
-  const nuevoHistorial = [
-    ...(orden?.historialEstados || []),
-    {
-      estado: 'entregado',
-      fecha: new Date().toISOString(),
-      usuario: datosCierre.empleadoDespacha || datosCierre.empleadoEntrega || 'Recepción',
-      motivo: `Vehículo entregado a: ${datosCierre.personaRetira || 'Conductor'}`
+  return mutarOrden(id, (orden) => {
+    const permitidos = TRANSICIONES_VALIDAS[orden.estado] || [];
+    if (!permitidos.includes('entregado')) {
+      throw new Error(
+        `No se puede entregar una orden en estado '${orden.estado}'. Debe estar "Listo para Entrega".`
+      );
     }
-  ];
 
-  return actualizarOrden(id, {
-    estado: 'entregado',
-    fechaSalida: isFirebaseConfigured && db ? serverTimestamp() : { toDate: () => new Date() },
-    personaRetira: datosCierre.personaRetira || '',
-    empleadoDespacha: datosCierre.empleadoDespacha || '',
-    observacionesFinales: datosCierre.observacionesFinales || '',
-    recomendaciones: datosCierre.recomendaciones || '',
-    historialEstados: nuevoHistorial
+    return {
+      estado: 'entregado',
+      fechaSalida: isFirebaseConfigured && db ? serverTimestamp() : { toDate: () => new Date() },
+      personaRetira: datosCierre.personaRetira || '',
+      empleadoDespacha: datosCierre.empleadoDespacha || '',
+      observacionesFinales: datosCierre.observacionesFinales || '',
+      recomendaciones: datosCierre.recomendaciones || '',
+      historialEstados: [
+        ...(orden.historialEstados || []),
+        {
+          estado: 'entregado',
+          fecha: new Date().toISOString(),
+          usuario: datosCierre.empleadoDespacha || datosCierre.empleadoEntrega || 'Recepción',
+          motivo: `Vehículo entregado a: ${datosCierre.personaRetira || 'Conductor'}`
+        }
+      ]
+    };
   });
 }
 

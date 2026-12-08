@@ -8,8 +8,11 @@ rules_version = '2';
 // Mismo criterio que firestore.rules: toda operación exige
 // sesión abierta en Firebase Auth. LEER puede cualquier
 // sesión (la anónima sostiene la página pública /vehiculo).
-// ESCRIBIR exige cuenta real de email y contraseña: la
-// sesión anónima no sube, no reemplaza ni borra nada.
+// ESCRIBIR y BORRAR exigen cuenta real de email y contraseña
+// CON ROL OPERATIVO ACTIVO (se consulta el documento del
+// usuario en Firestore, igual que en firestore.rules FASE 4):
+// la sesión anónima —o un usuario inactivo— no sube, no
+// reemplaza ni borra nada.
 //
 // Sólo existen dos rutas en el sistema (ver storageService.js):
 //   ordenes/{ordenId}/{archivo}   — fotos de órdenes de trabajo
@@ -20,30 +23,37 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // Rol del actor: mismo criterio que firestore.rules (FASE 4). Se lee el
+    // documento del propio usuario con el uid de la sesión; si no existe o no
+    // está activo, la evaluación falla y la operación se DENIEGA. La sesión
+    // anónima cortocircuita antes de consultar (sólo lee).
+    function esUsuarioOperativo() {
+      return request.auth != null
+          && request.auth.token.firebase.sign_in_provider != 'anonymous'
+          && firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.rol in ['admin', 'encargado', 'mecanico', 'superadmin']
+          && firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.activo == true;
+    }
+
     // Fotos de órdenes de trabajo.
     match /ordenes/{ordenId}/{archivo=**} {
       allow read: if request.auth != null;
 
-      allow write: if request.auth != null
-                   && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      allow write: if esUsuarioOperativo()
                    && request.resource.size < 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
 
-      allow delete: if request.auth != null
-                    && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow delete: if esUsuarioOperativo();
     }
 
     // Base fotográfica de los vehículos (4 costados).
     match /vehiculos/{placaId}/{archivo=**} {
       allow read: if request.auth != null;
 
-      allow write: if request.auth != null
-                   && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      allow write: if esUsuarioOperativo()
                    && request.resource.size < 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
 
-      allow delete: if request.auth != null
-                    && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow delete: if esUsuarioOperativo();
     }
 
     // Por defecto: cualquier otra ruta está prohibida.

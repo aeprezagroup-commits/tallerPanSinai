@@ -103,10 +103,6 @@ export function aproximarBytes(objeto) {
   }
 }
 
-export function volcarAhora() {
-  return volcar();
-}
-
 export async function leerMetricas() {
   const local = { ...buffer, pendienteEnMemoria: true };
   if (!isFirebaseConfigured || !db) {

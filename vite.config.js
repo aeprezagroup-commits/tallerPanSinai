@@ -50,9 +50,8 @@ export default defineConfig({
           if (id.includes('node_modules/firebase')) {
             return 'firebase';
           }
-          if (id.includes('node_modules/chart.js') || id.includes('node_modules/react-chartjs-2')) {
-            return 'charts';
-          }
+          // Sin rama para chart.js: esa dependencia ya no existe en el
+          // proyecto y la regla nunca coincidía con nada.
         }
       }
     }

@@ -75,17 +75,6 @@ export async function obtenerFotosBase(placa) {
   return leerLocal(key);
 }
 
-export async function estadoFotosVehiculo(placa) {
-  const reg = await obtenerFotosBase(placa);
-  const faltantes = LADOS_VEHICULO.filter((lado) => !reg[lado]);
-  return {
-    total: LADOS_VEHICULO.length,
-    completas: LADOS_VEHICULO.length - faltantes.length,
-    faltantes,
-    completo: faltantes.length === 0,
-  };
-}
-
 function estadoDesdeRegistro(registro) {
   const faltantes = LADOS_VEHICULO.filter((lado) => !registro[lado]);
   return {

@@ -66,11 +66,6 @@ export function visiblesParaTaller(ordenes, usuario) {
   });
 }
 
-export function puedeAutoasignarse(orden, usuario) {
-  if (!usuario || usuario.rol !== 'mecanico') return false;
-  return esColaRecepcion(orden);
-}
-
 export function puedeAsignarPersonal(usuario) {
   return esAdmin(usuario) || usuario?.rol === 'encargado';
 }

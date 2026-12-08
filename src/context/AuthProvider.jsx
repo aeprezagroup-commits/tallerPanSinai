@@ -237,6 +237,14 @@ export function AuthProvider({ children }) {
       } else {
         // Puente legado: usuario sin cuenta en Firebase Auth. Se valida contra
         // el hash local y se crea la cuenta; desaparece al preparar los accesos.
+        if (user.password == null) {
+          // Sin hash local Y sin cuenta segura no hay nada que validar: antes
+          // devolvía "Usuario o contraseña incorrectos" sin salida posible.
+          throw new Error(
+            'Este usuario quedó sin contraseña local ni cuenta segura. ' +
+            'Pide a administración ejecutar "Preparar accesos" o reiniciar tu contraseña desde Personal.'
+          );
+        }
         if (!verificarPasswordAlmacenada(clave, user.password)) {
           throw new Error(registrarFalloLogin() || 'Usuario o contraseña incorrectos.');
         }

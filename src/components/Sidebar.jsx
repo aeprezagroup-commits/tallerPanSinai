@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import IconoMascara from './IconoMascara';
 import {
@@ -10,7 +11,9 @@ import { useTheme } from '../context/ThemeContext';
 import { useToast } from './ToastContext';
 import { reintentarLogo } from '../utils/logoSinai';
 
-export default function Sidebar({
+// memo: la única prop es `sidebarOpen`; así, abrir la paleta de comandos o
+// cualquier otro estado de Layout no vuelve a pintar los ~15 enlaces.
+function Sidebar({
   sidebarOpen,
 }) {
   const { currentUser, logout, isAdmin, isEncargado, isMecanico, isSuperAdmin } = useAuth();
@@ -283,3 +286,5 @@ export default function Sidebar({
     </aside>
   );
 }
+
+export default memo(Sidebar);

@@ -33,6 +33,13 @@ export function emailDeSesion(usuario) {
   return `${base || 'usuario'}@pansinai.com`;
 }
 
+// Vincula el documento del usuario con el uid de su cuenta segura. Si el
+// documento todavía no está reindexado con id = uid (usuarios legados), las
+// reglas rechazan la escritura y —lo importante— TODAS las demás escrituras
+// del usuario quedan denegadas, porque el rol se lee con
+// get(/usuarios/{request.auth.uid}). Ese fallo no puede quedarse en silencio:
+// se avisa en consola y a la interfaz para que administración ejecute
+// "Preparar accesos" (que reindexa id = uid).
 export async function guardarUidUsuario(usuarioId, uid, emailAuth = '') {
   if (!db || !usuarioId || !uid) return false;
   try {
@@ -42,9 +49,31 @@ export async function guardarUidUsuario(usuarioId, uid, emailAuth = '') {
     registrarUidFirebase(String(usuarioId), String(uid), emailAuth);
     return true;
   } catch (e) {
-    console.warn('[auth] no se pudo guardar el uid:', e?.code || e?.message || e);
+    const codigo = e?.code || e?.message || e;
+    const sinReindexar = String(usuarioId) !== String(uid);
+    console.warn(
+      '[auth] no se pudo guardar el uid:',
+      codigo,
+      sinReindexar
+        ? `— el documento "${usuarioId}" aún no está reindexado con id = uid (${uid}); ` +
+          'ejecuta "Preparar accesos" desde Administración para que este usuario pueda escribir.'
+        : ''
+    );
+    avisarInterfaz(
+      sinReindexar
+        ? 'Tu usuario todavía no está vinculado a la cuenta segura: pide a administración ejecutar "Preparar accesos" (Administración → Personal), o tus cambios no se guardarán.'
+        : 'No se pudo vincular tu cuenta segura con tu usuario. Contacta a administración.'
+    );
     return false;
   }
+}
+
+// Aviso para la bandeja de toasts. No se puede usar useToast desde aquí
+// (AuthProvider está fuera de ToastProvider), así que se publica un evento
+// que ToastProvider traduce en un toast.
+function avisarInterfaz(mensaje) {
+  if (typeof window === 'undefined' || typeof CustomEvent === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('pan_sinai_auth_warning', { detail: mensaje }));
 }
 
 async function intentarSignIn(email, clave) {

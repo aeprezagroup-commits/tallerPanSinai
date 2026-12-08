@@ -11,6 +11,9 @@ const INACTIVIDAD_MS = 15 * 60 * 1000;
 const AVISO_MS = 60 * 1000;
 const INTERVALO_REVISION = 30 * 1000;
 const EVENTOS_ACTIVIDAD = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'];
+// `pointermove`/`scroll` se disparan cientos de veces por segundo: sin este
+// corte, cada evento rearmaba dos temporizadores y escribía localStorage.
+const UMBRAL_REPROGRAMADO = 5 * 1000;
 
 export default function ControlSesion() {
   const { currentUser, logout } = useAuth();
@@ -40,6 +43,7 @@ export default function ControlSesion() {
 
     let avisoTimer = null;
     let cierreTimer = null;
+    let ultimoProgramado = 0;
 
     const limpiar = () => {
       if (avisoTimer) clearTimeout(avisoTimer);
@@ -56,6 +60,9 @@ export default function ControlSesion() {
     };
 
     const programar = () => {
+      const t = Date.now();
+      if (t - ultimoProgramado < UMBRAL_REPROGRAMADO) return;
+      ultimoProgramado = t;
       marcarActividad();
       limpiar();
       avisoTimer = setTimeout(() => {

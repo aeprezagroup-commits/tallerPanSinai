@@ -49,10 +49,6 @@ export function validarPassword(password, { obligatoria = true } = {}) {
   return null;
 }
 
-export function passwordCumplePolitica(password) {
-  return validarPassword(password) === null;
-}
-
 export function generarPasswordTemporal() {
   const mayusculas = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const minusculas = 'abcdefghijkmnopqrstuvwxyz';

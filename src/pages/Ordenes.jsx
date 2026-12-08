@@ -119,10 +119,13 @@ export default function Ordenes() {
     return ordenarOrdenes(filtradas);
   }, [ordenes, currentUser, isMecanico, busqueda, filtroEstado, filtroArea, filtroMecanico, fechaDesde, fechaHasta]);
 
-  const esOrdenAntigua = (o) => o.estado === 'entregado' || o.estado === 'cancelado';
-  const activas = ordenesFiltradas.filter((o) => !esOrdenAntigua(o));
-  const antiguas = ordenesFiltradas.filter(esOrdenAntigua);
-  const listadoBase = mostrarAntiguas || filtroEstado === 'entregado' ? ordenesFiltradas : activas;
+  const { activas, antiguas, listadoBase } = useMemo(() => {
+    const esOrdenAntigua = (o) => o.estado === 'entregado' || o.estado === 'cancelado';
+    const act = ordenesFiltradas.filter((o) => !esOrdenAntigua(o));
+    const ant = ordenesFiltradas.filter(esOrdenAntigua);
+    const base = mostrarAntiguas || filtroEstado === 'entregado' ? ordenesFiltradas : act;
+    return { activas: act, antiguas: ant, listadoBase: base };
+  }, [ordenesFiltradas, mostrarAntiguas, filtroEstado]);
 
   // Cuando cambia el número de elementos filtrados (una orden se cerró,
   // canceló o eliminó) se reinicia la paginación; si no, podía quedar una

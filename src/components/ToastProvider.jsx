@@ -117,6 +117,18 @@ export function ToastProvider({ children }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [confirmDialog]);
 
+  // Avisos publicados por servicios que no pueden usar useToast (AuthProvider
+  // vive fuera de este provider): se traducen en un toast para que un fallo
+  // silencioso —como no poder vincular la cuenta segura— sea visible.
+  useEffect(() => {
+    const avisar = (e) => {
+      const detalle = e?.detail;
+      if (detalle) addToast(String(detalle), 'warning', 12000);
+    };
+    window.addEventListener('pan_sinai_auth_warning', avisar);
+    return () => window.removeEventListener('pan_sinai_auth_warning', avisar);
+  }, [addToast]);
+
   const defaultTitles = {
     success: 'Operación Exitosa',
     error: 'Error de Validación / Sistema',
