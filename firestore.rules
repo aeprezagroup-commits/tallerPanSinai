@@ -14,6 +14,11 @@ rules_version = '2';
 // LEER: eso sostiene la pantalla de login y la página pública /vehiculo.
 // ESCRIBIR exige cuenta real de email y contraseña: la sesión anónima no
 // modifica nada.
+// EXCEPCIÓN — DATOS FINANCIEROS Y DE AUDITORÍA: gastos_vehiculo, bitacora y
+// metricas sólo se LEEN con sesión real (sesionReal()). Ningún lector
+// legítimo los consulta antes del login: Gastos, Historial, Dashboard y la
+// consola de soporte son rutas protegidas, y la página pública /vehiculo
+// sólo lee vehiculos_catalogo y ordenes_trabajo.
 //
 // FASE 3 — SIN CONTRASEÑAS EN FIRESTORE: la contraseña vive sólo en
 // Firebase Auth. El campo password está PROHIBIDO en todo documento: si
@@ -213,7 +218,8 @@ service cloud.firestore {
     //    confirmación desde Personal → Gastos: sólo administración.
     // ------------------------------------------------------------------
     match /gastos_vehiculo/{gastoId} {
-      allow read: if enSesion();
+      // Sólo sesión real: la anónima (pre-login) no ve información financiera.
+      allow read: if sesionReal();
 
       allow create, update: if esAdmin() &&
           request.resource.data.keys().hasAll([
@@ -269,7 +275,8 @@ service cloud.firestore {
     //    (consola de soporte).
     // ------------------------------------------------------------------
     match /bitacora/{eventoId} {
-      allow read: if enSesion();
+      // Sólo sesión real: la pista de auditoría no se lee sin iniciar sesión.
+      allow read: if sesionReal();
 
       allow create: if esUsuarioActivo() &&
           request.resource.data.keys().hasAll([
@@ -312,7 +319,8 @@ service cloud.firestore {
     //    Las escribe cualquier usuario operativo activo.
     // ------------------------------------------------------------------
     match /metricas/{metricaId} {
-      allow read: if enSesion();
+      // Sólo sesión real: métricas de uso del sistema, sólo post-login.
+      allow read: if sesionReal();
 
       allow create, update: if esUsuarioActivo() && request.resource.data.keys().hasOnly([
         'lecturas', 'escrituras', 'bytesLeidos', 'bytesEscritos',
