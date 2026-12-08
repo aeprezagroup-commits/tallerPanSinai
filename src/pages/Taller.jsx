@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect, useMemo, Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { TbTools, TbMapPin, TbChevronRight, TbChevronDown, TbEye, TbSearch, TbPrinter, TbAlertTriangle } from '../icons';
 import { escucharOrdenes, formatoOT } from '../firebase/ordenesService';
@@ -60,35 +60,38 @@ export default function Taller() {
     };
   }, [intentoCarga]);
 
-  const ordenesVisibles = visiblesParaTaller(ordenes, currentUser);
-
-  const filtradas = ordenesVisibles.filter((o) => {
-    if (busqueda.trim()) {
-      const q = busqueda.trim().toLowerCase();
-      const qDigitos = busqueda.replace(/\D/g, '');
-      const match =
-        o.placa?.toLowerCase().includes(q) ||
-        o.marca?.toLowerCase().includes(q) ||
-        o.modelo?.toLowerCase().includes(q) ||
-        o.departamento?.toLowerCase().includes(q) ||
-        o.ruta?.toLowerCase().includes(q) ||
-        o.mecanicoAsignado?.toLowerCase().includes(q) ||
-        o.conductorEntrega?.toLowerCase().includes(q) ||
-        formatoOT(o).toLowerCase().includes(q) ||
-        (qDigitos && String(o.numeroOrden || '') === qDigitos);
-      if (!match) return false;
-    }
-    if (estadoFiltro === 'activos' && (o.estado === 'entregado' || o.estado === 'cancelado')) return false;
-    if (estadoFiltro !== 'todos' && estadoFiltro !== 'activos' && o.estado !== estadoFiltro) return false;
-    if (mecanicoFiltro !== 'Todos') {
-      const esAsignado = o.mecanicoAsignado === mecanicoFiltro || apoyosDeOrden(o).includes(mecanicoFiltro);
-      const tieneActividad = (o.actividades || []).some(a => a.mecanicoAsignado === mecanicoFiltro);
-      if (!esAsignado && !tieneActividad) return false;
-    }
-    return true;
-  });
-
-  const ordenesFiltradas = ordenarOrdenes(filtradas);
+  // Filtrado + orden: se recalcula sólo cuando cambian los datos, el usuario
+  // o los filtros. Antes se ejecutaba en cada render (y el reloj de 30 s de
+  // la página provocaba re-filtrar toda la colección en cada tic).
+  const ordenesFiltradas = useMemo(() => {
+    const visibles = visiblesParaTaller(ordenes, currentUser);
+    const filtradas = visibles.filter((o) => {
+      if (busqueda.trim()) {
+        const q = busqueda.trim().toLowerCase();
+        const qDigitos = busqueda.replace(/\D/g, '');
+        const match =
+          o.placa?.toLowerCase().includes(q) ||
+          o.marca?.toLowerCase().includes(q) ||
+          o.modelo?.toLowerCase().includes(q) ||
+          o.departamento?.toLowerCase().includes(q) ||
+          o.ruta?.toLowerCase().includes(q) ||
+          o.mecanicoAsignado?.toLowerCase().includes(q) ||
+          o.conductorEntrega?.toLowerCase().includes(q) ||
+          formatoOT(o).toLowerCase().includes(q) ||
+          (qDigitos && String(o.numeroOrden || '') === qDigitos);
+        if (!match) return false;
+      }
+      if (estadoFiltro === 'activos' && (o.estado === 'entregado' || o.estado === 'cancelado')) return false;
+      if (estadoFiltro !== 'todos' && estadoFiltro !== 'activos' && o.estado !== estadoFiltro) return false;
+      if (mecanicoFiltro !== 'Todos') {
+        const esAsignado = o.mecanicoAsignado === mecanicoFiltro || apoyosDeOrden(o).includes(mecanicoFiltro);
+        const tieneActividad = (o.actividades || []).some(a => a.mecanicoAsignado === mecanicoFiltro);
+        if (!esAsignado && !tieneActividad) return false;
+      }
+      return true;
+    });
+    return ordenarOrdenes(filtradas);
+  }, [ordenes, currentUser, busqueda, estadoFiltro, mecanicoFiltro]);
 
   // Al cambiar el número de órdenes filtradas (cierre, cancelación o
   // eliminación) se reinicia la paginación para no mostrar una página de

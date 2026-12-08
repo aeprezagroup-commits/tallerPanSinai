@@ -6,9 +6,12 @@ export const GRUPOS_MANTENIMIENTO = [
   { id: 'mantenimiento_20000', nombre: 'Servicio 20,000 km', km: 20000, resumen: 'Preventivo mayor: lista oficial del taller (29 actividades).' }
 ];
 
+// `requiereTexto` activa el campo "Describa el motivo / problema" y su
+// validación en NuevaOrden: sin él, las órdenes de FALLA se creaban sin
+// describir el problema (la consulta existía, pero la propiedad no).
 export const MOTIVOS_INGRESO = [
   { id: 'mantenimiento', label: 'Mantenimiento programado', modo: 'mantenimiento' },
-  { id: 'falla', label: 'Fallas o daños', modo: 'reparacion' }
+  { id: 'falla', label: 'Fallas o daños', modo: 'reparacion', requiereTexto: true }
 ];
 
 const TAREAS_5000 = [
@@ -323,28 +326,38 @@ function reconstruirReparacion() {
 export function aplicarTareas(datos) {
   if (!datos || typeof datos !== 'object') return;
 
+  // Un catálogo vacío nunca reemplaza al existente: si el documento llega
+  // sin tareas (lista [] o mapa {}), se conserva la lista vigente. Es el
+  // mismo guard que aplicarRutas()/aplicarAreas(); sin él, un guardado
+  // vacío borraba el checklist de mantenimiento y reparación completo.
   const lista5000 = datos.mantenimiento?.lista5000;
   const lista20000 = datos.mantenimiento?.lista20000;
 
-  if (Array.isArray(lista5000)) {
+  if (Array.isArray(lista5000) && lista5000.length) {
     reemplazar(CATALOGO.mantenimiento_5000, conGrupo('mantenimiento_5000', lista5000));
   }
-  if (Array.isArray(lista20000)) {
+  if (Array.isArray(lista20000) && lista20000.length) {
     reemplazar(CATALOGO.mantenimiento_20000, conGrupo('mantenimiento_20000', lista20000));
   }
 
   if (datos.empresa && typeof datos.empresa === 'object') {
-    Object.keys(TAREAS_POR_AREA_EMPRESA).forEach(k => delete TAREAS_POR_AREA_EMPRESA[k]);
-    Object.entries(datos.empresa)
+    const entradas = Object.entries(datos.empresa)
       .filter(([area]) => area !== 'General')
-      .forEach(([area, textos]) => {
-      TAREAS_POR_AREA_EMPRESA[area] = (Array.isArray(textos) ? textos : [])
-        .map(t => String(t || '').trim())
-        .filter(Boolean);
-    });
+      .map(([area, textos]) => [
+        area,
+        (Array.isArray(textos) ? textos : [])
+          .map(t => String(t || '').trim())
+          .filter(Boolean),
+      ])
+      .filter(([, textos]) => textos.length);
+
+    if (entradas.length) {
+      Object.keys(TAREAS_POR_AREA_EMPRESA).forEach(k => delete TAREAS_POR_AREA_EMPRESA[k]);
+      entradas.forEach(([area, textos]) => { TAREAS_POR_AREA_EMPRESA[area] = textos; });
+    }
   }
 
-  if (Array.isArray(datos.genericas)) {
+  if (Array.isArray(datos.genericas) && datos.genericas.length) {
     reemplazar(
       TAREAS_REPARACION_GENERICAS,
       datos.genericas.map(t => ({ ...t })).filter(t => t.area !== 'General')

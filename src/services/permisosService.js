@@ -11,10 +11,13 @@ export function apoyosDeOrden(orden) {
 }
 
 function esPropiaDe(orden, usuario) {
-  if (!orden || !usuario) return false;
-  if (orden.mecanicoAsignado === usuario.nombre) return true;
-  if (apoyosDeOrden(orden).includes(usuario.nombre)) return true;
-  return (orden.actividades || []).some(a => a.mecanicoAsignado === usuario.nombre);
+  // Sin nombre no hay "propiedad" definible: antes, `undefined === undefined`
+  // devolvía true y un usuario malformado veía todas las órdenes sin asignar.
+  if (!orden || !usuario?.nombre) return false;
+  const nombre = usuario.nombre;
+  if (orden.mecanicoAsignado === nombre) return true;
+  if (apoyosDeOrden(orden).includes(nombre)) return true;
+  return (orden.actividades || []).some(a => a.mecanicoAsignado === nombre);
 }
 
 export function esColaRecepcion(orden) {

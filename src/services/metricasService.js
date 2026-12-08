@@ -82,8 +82,21 @@ export function contarSesion() {
   acumular('sesiones', 1);
 }
 
+// Tamaño aproximado en bytes. Con fotos en base64 (hasta 850 KB por orden),
+// serializar la colección COMPLETA en cada snapshot costaba cientos de
+// milisegundos en el hilo principal y se repetía por cada listener activo.
+// Se mide una muestra representativa y se extrapola: para métricas de uso la
+// estimación es suficiente y el costo deja de escalar con la flota.
+const LIMITE_MUESTRA_BYTES = 20;
+
 export function aproximarBytes(objeto) {
   try {
+    if (Array.isArray(objeto)) {
+      if (objeto.length === 0) return 0;
+      const muestra = objeto.slice(0, LIMITE_MUESTRA_BYTES);
+      const bytesMuestra = new Blob([JSON.stringify(muestra)]).size;
+      return Math.round((bytesMuestra / muestra.length) * objeto.length);
+    }
     return new Blob([JSON.stringify(objeto || {})]).size;
   } catch {
     return 0;

@@ -71,7 +71,11 @@ function hojaXML(encabezados, filas) {
   const estilos = encabezados.map(h => (esColumnaDinero(h) ? ' s="1"' : ''));
   const celda = (ref, v, estilo = '') => {
     if (typeof v === 'number' && Number.isFinite(v)) {
-      return `<c r="${ref}"${estilo}><v>${v}</v></c>`;
+      // Sólo las columnas de dinero se redondean: `base - descuento` en punto
+      // flotante genera artefactos (0.30000000000000004) que se copiaban tal
+      // cual al Excel. Las demás columnas conservan su valor exacto.
+      const valor = estilo ? Math.round(v * 100) / 100 : v;
+      return `<c r="${ref}"${estilo}><v>${valor}</v></c>`;
     }
     return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escaparXML(v)}</t></is></c>`;
   };

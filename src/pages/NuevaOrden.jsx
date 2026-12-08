@@ -15,6 +15,7 @@ import {
   TbPlus,
 } from '../icons';
 import { crearOrden, buscarPorPlaca, formatoOT } from '../firebase/ordenesService';
+import { ordenarOrdenes } from '../utils/ordenarOrdenes';
 import { ESTADOS_CONFIG } from '../constants/estadosConfig';
 import { useToast } from '../components/ToastContext';
 import { buscarVehiculoCatalogo, obtenerConductores } from '../services/vehiculosService';
@@ -89,8 +90,23 @@ export default function NuevaOrden() {
   const [vehiculoDetectado, setVehiculoDetectado] = useState(null);
   const [ordenActiva, setOrdenActiva] = useState(null);
   const [historialPrevio, setHistorialPrevio] = useState([]);
-  const [mecanicos] = useState(() => obtenerMecanicosActivos());
-  const [conductores] = useState(() => obtenerConductores());
+  const [mecanicos, setMecanicos] = useState(() => obtenerMecanicosActivos());
+  const [conductores, setConductores] = useState(() => obtenerConductores());
+  // Se refrescan al crearse/borrarse usuarios y al cambiar la flota: sin esto
+  // los select de receptor/encargado y el datalist de conductores quedaban con
+  // nombres dados de baja o ignoraban a los recién creados hasta recargar.
+  useEffect(() => {
+    const refrescar = () => {
+      setMecanicos(obtenerMecanicosActivos());
+      setConductores(obtenerConductores());
+    };
+    window.addEventListener('pan_sinai_users_updated', refrescar);
+    window.addEventListener('pan_sinai_vehicles_updated', refrescar);
+    return () => {
+      window.removeEventListener('pan_sinai_users_updated', refrescar);
+      window.removeEventListener('pan_sinai_vehicles_updated', refrescar);
+    };
+  }, []);
   const [fechaIngresoTexto] = useState(() => new Date().toLocaleString('es-SV'));
   const [servicioMantenimiento, setServicioMantenimiento] = useState('');
   const [tareasMarcadas, setTareasMarcadas] = useState(() => new Set());
@@ -268,8 +284,12 @@ export default function NuevaOrden() {
     try {
       const previas = await buscarPorPlaca(placaABuscar);
       if (previas && previas.length > 0) {
-        setHistorialPrevio(previas);
-        const abierta = previas.find(o => ESTADOS_EN_TALLER.includes(o.estado));
+        // La consulta no garantiza orden (where sin orderBy), así que se ordena
+        // aquí: [0] es lo que se muestra como "Kilometraje anterior" y
+        // "Último ingreso", y podía corresponder a una visita vieja.
+        const previasOrdenadas = ordenarOrdenes(previas);
+        setHistorialPrevio(previasOrdenadas);
+        const abierta = previasOrdenadas.find(o => ESTADOS_EN_TALLER.includes(o.estado));
         if (abierta) {
           setOrdenActiva(abierta);
           addToast(
@@ -277,14 +297,17 @@ export default function NuevaOrden() {
             'error',
             9000
           );
-        } else if (previas[0].kilometraje) {
-          addToast(`Se encontraron ${previas.length} ingresos previos de esta unidad.`, 'info');
+        } else if (previasOrdenadas[0].kilometraje) {
+          addToast(`Se encontraron ${previasOrdenadas.length} ingresos previos de esta unidad.`, 'info');
         }
       } else {
         setHistorialPrevio([]);
       }
     } catch (err) {
       console.warn('Error buscando historial previo:', err);
+      // Sin limpiar, el expediente de la placa anterior seguía en pantalla y
+      // atribuía el km y la falla de otra unidad a la recién escaneada.
+      setHistorialPrevio([]);
     }
   };
 
@@ -591,6 +614,12 @@ export default function NuevaOrden() {
       }
     } catch (err) {
       console.warn('No se pudo revalidar órdenes abiertas:', err);
+      // Esta revalidación es la única barrera contra dos OT abiertas de la
+      // misma placa: si falla (red/permisos) no se continúa a ciegas, porque
+      // la creación podría encolarse offline y quedar duplicada.
+      addToast('No se pudo verificar si la unidad ya tiene una orden abierta. Revise su conexión e inténtelo de nuevo.', 'error');
+      enviandoRef.current = false;
+      return;
     }
 
     const placaPreview = normalizarPlaca(form.placa) || 'sin placa';

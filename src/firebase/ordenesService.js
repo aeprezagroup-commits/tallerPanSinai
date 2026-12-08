@@ -87,6 +87,12 @@ function wrapLocalData(item) {
   };
 }
 
+// Último espejo leído de localStorage. Cada listener (página + paleta de
+// comandos) llamaba a getLocalOrders() en CADA evento, re-parseando toda la
+// colección; ahora se reutiliza mientras el string no cambie, igual que el
+// cache de repositorio.js.
+let cacheLocal = { raw: null, ordenes: null };
+
 function getLocalOrders() {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -94,9 +100,13 @@ function getLocalOrders() {
       saveLocalOrders([], false);
       return [];
     }
+    if (cacheLocal.raw === raw && cacheLocal.ordenes) {
+      return cacheLocal.ordenes;
+    }
     const parsed = JSON.parse(raw);
     const lista = parsed.map(wrapLocalData);
     if (asignarNumerosFaltantes(lista)) saveLocalOrders(lista, false);
+    cacheLocal = { raw, ordenes: lista };
     return lista;
   } catch {
     return [];

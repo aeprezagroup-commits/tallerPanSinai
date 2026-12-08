@@ -333,9 +333,13 @@ export default function Admin({ seccion = 'personal' }) {
       }
     });
     if (motivo) {
-      eliminarUsuario(id, motivo);
-      addToast(`Personal "${nombre}" eliminado del sistema`, 'info');
-      cargarDatos();
+      try {
+        await eliminarUsuario(id, motivo);
+        addToast(`Personal "${nombre}" eliminado del sistema`, 'info');
+        cargarDatos();
+      } catch (e) {
+        addToast(e?.message || 'No se pudo eliminar al personal.', 'error');
+      }
     }
   };
 
@@ -356,9 +360,13 @@ export default function Admin({ seccion = 'personal' }) {
     });
     if (!confirmado) return;
 
-    alternarEstadoUsuario(u.id);
-    addToast(activar ? `Usuario "${u.nombre}" activado` : `Usuario "${u.nombre}" inactivado`, 'info');
-    cargarDatos();
+    try {
+      await alternarEstadoUsuario(u.id);
+      addToast(activar ? `Usuario "${u.nombre}" activado` : `Usuario "${u.nombre}" inactivado`, 'info');
+      cargarDatos();
+    } catch (e) {
+      addToast(e?.message || 'No se pudo cambiar el estado del usuario.', 'error');
+    }
   };
 
   const handleReiniciarPassword = async (u) => {

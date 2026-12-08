@@ -158,7 +158,7 @@ export async function crearCuentaSoporte({ nombre = 'admin', password, por = '' 
   if (usuarios.some(esSuperAdmin)) {
     throw new Error('Ya existe la cuenta de soporte en el sistema.');
   }
-  const duplicado = usuarios.some(u => u.nombre.trim().toLowerCase() === nombreNorm.toLowerCase());
+  const duplicado = usuarios.some(u => String(u.nombre || '').trim().toLowerCase() === nombreNorm.toLowerCase());
   if (duplicado) {
     throw new Error(`Ya existe un usuario registrado con el nombre "${nombreNorm}".`);
   }
@@ -240,7 +240,7 @@ export async function agregarUsuario(nuevoUsuario) {
 
   const usuarios = obtenerUsuarios();
 
-  const duplicado = usuarios.some(u => u.nombre.trim().toLowerCase() === nombreNorm.toLowerCase());
+  const duplicado = usuarios.some(u => String(u.nombre || '').trim().toLowerCase() === nombreNorm.toLowerCase());
   if (duplicado) {
     throw new Error(`Ya existe un usuario registrado con el nombre "${nombreNorm}".`);
   }
@@ -306,11 +306,13 @@ export async function actualizarUsuario(id, datos) {
 
   const { password: passwordCruda, ...cambios } = datos;
   if (cambios.nombre !== undefined) {
-    const nombreNorm = cambios.nombre.trim().toUpperCase();
+    // Un documento local malformado (nombre null/no-string) no debe tumbar la
+    // edición con un TypeError sin mensaje.
+    const nombreNorm = String(cambios.nombre ?? '').trim().toUpperCase();
     if (!nombreNorm || nombreNorm.length < 3) {
       throw new Error('El nombre completo debe tener al menos 3 caracteres.');
     }
-    const dup = usuarios.some(u => u.id !== id && u.nombre.trim().toLowerCase() === nombreNorm.toLowerCase());
+    const dup = usuarios.some(u => u.id !== id && String(u.nombre || '').trim().toLowerCase() === nombreNorm.toLowerCase());
     if (dup) {
       throw new Error(`Ya existe otro usuario con el nombre "${nombreNorm}".`);
     }
@@ -374,15 +376,20 @@ export async function actualizarUsuario(id, datos) {
   return registro;
 }
 
-export function eliminarUsuario(id, motivo = '') {
+export async function eliminarUsuario(id, motivo = '') {
   const previo = obtenerUsuarios().find((u) => u.id === id);
   if (esSuperAdmin(previo)) {
     throw new Error('La cuenta de soporte no se puede eliminar.');
   }
-  let usuarios = obtenerUsuarios();
-  usuarios = usuarios.filter(u => u.id !== id);
+  // El borrado en Firestore se confirma ANTES de tocar el espejo local: si las
+  // reglas lo rechazan, el usuario no desaparecía de la pantalla sólo para
+  // volver aparecer al recargar la página.
+  const borrado = await repoUsuarios.borrarUno(id);
+  if (isFirebaseConfigured && !borrado) {
+    throw new Error('Firestore rechazó el borrado del usuario. Verifique sus permisos e intente de nuevo.');
+  }
+  const usuarios = obtenerUsuarios().filter(u => u.id !== id);
   guardarUsuarios(usuarios);
-  repoUsuarios.borrarUno(id); 
   registrarBitacora({
     tipo: TIPOS_BITACORA.USUARIO,
     accion: 'eliminar',
@@ -391,25 +398,35 @@ export function eliminarUsuario(id, motivo = '') {
   });
 }
 
-export function alternarEstadoUsuario(id) {
+export async function alternarEstadoUsuario(id) {
   const usuarios = obtenerUsuarios();
   const index = usuarios.findIndex(u => u.id === id);
-  if (index !== -1) {
-    if (esSuperAdmin(usuarios[index])) {
-      throw new Error('La cuenta de soporte no se puede inactivar.');
-    }
-    usuarios[index].activo = !usuarios[index].activo;
-    guardarUsuarios(usuarios);
-    repoUsuarios.persistirUno(usuarios[index]); 
-    registrarBitacora({
-      tipo: TIPOS_BITACORA.USUARIO,
-      accion: usuarios[index].activo ? 'activar' : 'inactivar',
-      detalle: `${usuarios[index].activo ? 'Activó' : 'Inactivó'} a "${usuarios[index].nombre}"`,
-      datos: { id, nombre: usuarios[index].nombre, activo: usuarios[index].activo },
-    });
-    return usuarios[index];
+  if (index === -1) return null;
+
+  const actual = usuarios[index];
+  if (esSuperAdmin(actual)) {
+    throw new Error('La cuenta de soporte no se puede inactivar.');
   }
-  return null;
+
+  // Primero se persiste el cambio y sólo después se refleja en pantalla: el
+  // resultado de `persistirUno` se verificaba antes de ignorarse, por lo que
+  // un rechazo de reglas dejaba la cuenta activa en un equipo e inactiva en
+  // otro, sin ningún aviso.
+  const actualizado = { ...actual, activo: !actual.activo };
+  const guardado = await repoUsuarios.persistirUno(actualizado);
+  if (isFirebaseConfigured && !guardado) {
+    throw new Error('Firestore rechazó el cambio de estado. Verifique sus permisos e intente de nuevo.');
+  }
+
+  usuarios[index] = actualizado;
+  guardarUsuarios(usuarios);
+  registrarBitacora({
+    tipo: TIPOS_BITACORA.USUARIO,
+    accion: actualizado.activo ? 'activar' : 'inactivar',
+    detalle: `${actualizado.activo ? 'Activó' : 'Inactivó'} a "${actualizado.nombre}"`,
+    datos: { id, nombre: actualizado.nombre, activo: actualizado.activo },
+  });
+  return actualizado;
 }
 
 export async function reiniciarPassword(id, { por = '' } = {}) {

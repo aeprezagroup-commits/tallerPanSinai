@@ -104,6 +104,10 @@ export default function VehiculoDetalle() {
   const [guardando, setGuardando] = useState(false);
 
   const [fotos, setFotos] = useState({});
+  // Placa a la que corresponden las fotos en pantalla: al cambiar de unidad se
+  // limpian DURANTE el render (patrón de estado derivado) y no dentro de un
+  // effect, que dispara un render extra en cascada.
+  const [fotosPlaca, setFotosPlaca] = useState(placa);
   const [actualizandoLado, setActualizandoLado] = useState('');
   const fotoInputRef = useRef(null);
   const ladoPendienteRef = useRef('');
@@ -135,14 +139,23 @@ export default function VehiculoDetalle() {
     }
   }
 
+  // Al cambiar de placa, las fotos (y los hashes) del vehículo anterior no
+  // deben seguir en pantalla ni alimentar el chequeo de duplicados del nuevo.
+  if (fotosPlaca !== placa) {
+    setFotosPlaca(placa);
+    setFotos({});
+  }
+
   useEffect(() => {
     let vivo = true;
-    (async () => {
-      const b = await obtenerFotosBase(placa);
-      if (vivo) {
-        setFotos(b || {});
-      }
-    })();
+    // Y si la lectura falla, se avisa en consola en vez de dejar una promesa
+    // sin manejar.
+    obtenerFotosBase(placa)
+      .then((b) => { if (vivo) setFotos(b || {}); })
+      .catch((e) => {
+        console.warn('No se pudieron leer las fotos de la base:', e);
+        if (vivo) setFotos({});
+      });
     return () => { vivo = false; };
   }, [placa]);
 
@@ -328,12 +341,23 @@ export default function VehiculoDetalle() {
     });
     if (!motivo) return;
 
+    // El borrado de fotos puede rechazar (red/permisos): antes un `catch {}`
+    // vacío seguido del toast de éxito afirmaba exactamente lo contrario, y la
+    // unidad salía del catálogo con sus fotos huérfanas sin que nadie lo viera.
+    let fotosBorradas = true;
     try {
       await eliminarFotosVehiculo(vehiculo.placa);
-    } catch {
+    } catch (e) {
+      fotosBorradas = false;
+      console.warn('No se pudieron eliminar las fotos de la unidad:', e);
     }
     eliminarVehiculoCatalogo(vehiculo.placa, motivo);
-    addToast(`Unidad ${vehiculo.placa} dada de baja y sus fotos eliminadas.`, 'success');
+    addToast(
+      fotosBorradas
+        ? `Unidad ${vehiculo.placa} dada de baja y sus fotos eliminadas.`
+        : `Unidad ${vehiculo.placa} dada de baja, pero no se pudieron eliminar sus fotos.`,
+      fotosBorradas ? 'success' : 'warning'
+    );
     navigate('/admin/vehiculos');
   };
 

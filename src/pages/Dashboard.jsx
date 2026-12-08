@@ -45,21 +45,40 @@ const APARTADOS = [
 
 const ANIO_ACTUAL = new Date().getFullYear();
 
+// El reloj vive en su propio componente: con un setInterval de 1 s dentro del
+// Dashboard, TODA la pantalla (tablas, donut, gráficas, exportaciones) se
+// re-renderizaba cada segundo en background. Aquí sólo se repinta esta etiqueta.
+function RelojSistema() {
+  const [hora, setHora] = useState(() => new Date().toLocaleTimeString('es-SV'));
+  useEffect(() => {
+    const timer = setInterval(() => setHora(new Date().toLocaleTimeString('es-SV')), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <strong>{hora}</strong>;
+}
+
 export default function Dashboard() {
   const [ordenes, setOrdenes] = useState([]);
   const [gastos, setGastos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorCarga, setErrorCarga] = useState(null);
+  const [errorGastos, setErrorGastos] = useState(null);
   const [intentoCarga, setIntentoCarga] = useState(0);
-  const [horaActual, setHoraActual] = useState(() => new Date().toLocaleTimeString('es-SV'));
   const [anioLectivo, setAnioLectivo] = useState(() => new Date().getFullYear());
   const [filtroDepto, setFiltroDepto] = useState('TODOS');
+  // Fuerza el re-render cuando cambian los catálogos: los valores de abajo se
+  // leen del caché en cada render, así que basta con repintar (el número en sí
+  // no se usa, sólo el setter).
+  const [, setTickPersonal] = useState(0);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setHoraActual(new Date().toLocaleTimeString('es-SV'));
-    }, 1000);
-    return () => clearInterval(timer);
+    const handleCatalogos = () => setTickPersonal(t => t + 1);
+    window.addEventListener('pan_sinai_users_updated', handleCatalogos);
+    window.addEventListener('pan_sinai_vehicles_updated', handleCatalogos);
+    return () => {
+      window.removeEventListener('pan_sinai_users_updated', handleCatalogos);
+      window.removeEventListener('pan_sinai_vehicles_updated', handleCatalogos);
+    };
   }, []);
 
   useEffect(() => {
@@ -74,7 +93,16 @@ export default function Dashboard() {
         setLoading(false);
       }
     );
-    const unsubGastos = escucharGastos((data) => setGastos(data));
+    // Sin `onError`, un fallo de permisos/red en gastos dejaba `gastos = []`
+    // en silencio: el botón se mostraba con "0 registros" y deshabilitado,
+    // indistinguible de "no hay gastos".
+    const unsubGastos = escucharGastos(
+      (data) => {
+        setGastos(data);
+        setErrorGastos(null);
+      },
+      () => setErrorGastos('No se pudieron cargar los gastos de flota.')
+    );
     return () => {
       unsubscribe();
       if (unsubGastos) unsubGastos();
@@ -101,10 +129,13 @@ export default function Dashboard() {
     return () => observador.disconnect();
   }, [loading]);
 
-  const mecanicosPersonal = useMemo(() => {
-    const todos = obtenerPersonalVisible();
-    return todos.filter(u => u.rol === 'mecanico' && u.activo !== false);
-  }, []);
+  // `tickPersonal`/`tickFlota` fuerzan el recálculo al cambiar los catálogos;
+  // los valores se leen del caché en cada render (sin memo: memorizarlos con
+  // un tick como dependencia no aportaba nada y el lint lo marcaba).
+  const personalVisible = obtenerPersonalVisible();
+  const flotaTotal = obtenerFlotaVehiculos().length;
+
+  const mecanicosPersonal = personalVisible.filter(u => u.rol === 'mecanico' && u.activo !== false);
 
   const stats = useMemo(() => {
     const total = ordenes.length;
@@ -382,34 +413,17 @@ export default function Dashboard() {
       .slice(0, 6);
   }, [ordenes]);
 
-  if (loading) {
-    return (
-      <div className="loading-spinner">
-        <div className="spinner" />
-      </div>
-    );
-  }
-
-  if (errorCarga) {
-    return (
-      <div className="empty-state" style={{ padding: 40, textAlign: 'center' }}>
-        <TbAlertTriangle style={{ fontSize: 36, color: 'var(--color-danger, #ef4444)', marginBottom: 8 }} />
-        <h4 style={{ fontSize: 15 }}>{errorCarga}</h4>
-        <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Revisa tu conexión a internet e inténtalo de nuevo.</p>
-        <button type="button" className="btn btn-primary" onClick={() => setIntentoCarga(n => n + 1)}>
-          Reintentar
-        </button>
-      </div>
-    );
-  }
-
-  const rutasFiltradas = filtroDepto === 'TODOS'
+  // Estos hooks deben quedar ANTES de los returns condicionales de abajo:
+  // React exige el mismo orden de hooks en cada render.
+  const rutasFiltradas = useMemo(() => (filtroDepto === 'TODOS'
     ? stats.rutasOrdenadas
-    : stats.rutasOrdenadas.filter(r => r.departamento === filtroDepto);
+    : stats.rutasOrdenadas.filter(r => r.departamento === filtroDepto)), [stats, filtroDepto]);
 
   const maxGastoRuta = Math.max(...(rutasFiltradas.map(r => r.totalGasto) || [1]), 1);
 
-  const donut = (() => {
+  // El donut recorría todas las órdenes en el cuerpo del render (se recalculaba
+  // con cada interacción y con cada snapshot); ahora sólo con los datos.
+  const donut = useMemo(() => {
     const colores = {
       ingresado: '#fbbf24',
       en_proceso: '#3b82f6',
@@ -453,7 +467,28 @@ export default function Dashboard() {
       });
 
     return { total, circ, items };
-  })();
+  }, [ordenes]);
+
+  if (loading) {
+    return (
+      <div className="loading-spinner">
+        <div className="spinner" />
+      </div>
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <div className="empty-state" style={{ padding: 40, textAlign: 'center' }}>
+        <TbAlertTriangle style={{ fontSize: 36, color: 'var(--color-danger, #ef4444)', marginBottom: 8 }} />
+        <h4 style={{ fontSize: 15 }}>{errorCarga}</h4>
+        <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Revisa tu conexión a internet e inténtalo de nuevo.</p>
+        <button type="button" className="btn btn-primary" onClick={() => setIntentoCarga(n => n + 1)}>
+          Reintentar
+        </button>
+      </div>
+    );
+  }
 
   const descargarReporte = (nombreArchivo, encabezados, filas, hoja) => {
     if (!filas.length) return;
@@ -526,7 +561,7 @@ export default function Dashboard() {
           <span>MÓDULO DE REPORTES • FLOTA NACIONAL PAN SINAÍ</span>
         </div>
         <div className="telemetry-item">
-          <span>HORA SISTEMA: <strong>{horaActual}</strong></span>
+          <span>HORA SISTEMA: <RelojSistema /></span>
           <span style={{ margin: '0 8px' }}>|</span>
           <span>EFECTIVIDAD TALLER: <strong style={{ color: 'var(--color-accent)' }}>{stats.tasaFinalizacion === null ? 'sin datos' : `${stats.tasaFinalizacion}%`}</strong></span>
           <span style={{ margin: '0 8px' }}>|</span>
@@ -693,25 +728,45 @@ export default function Dashboard() {
                 <small>{ordenes.length} registros</small>
               </span>
             </button>
-            <button type="button" className="export-action-card" onClick={() => exportarReporte('gastos')} disabled={!gastos.length}>
+            <button
+              type="button"
+              className="export-action-card"
+              onClick={() => exportarReporte('gastos')}
+              disabled={!gastos.length}
+              title={errorGastos || 'Reporte de gastos de flota'}
+            >
               <span className="export-action-icon" style={{ background: 'rgba(34, 197, 94, 0.14)', color: '#22c55e' }}><TbReceipt /></span>
               <span className="export-action-text">
                 <strong>Gastos de Flota</strong>
-                <small>{gastos.length} registros</small>
+                {/* Si la carga falló, "0 registros" era indistinguible de
+                    "no hay gastos": se avisa explícitamente. */}
+                <small style={errorGastos ? { color: 'var(--color-danger, #ef4444)' } : undefined}>
+                  {errorGastos || `${gastos.length} registros`}
+                </small>
               </span>
             </button>
-            <button type="button" className="export-action-card" onClick={() => exportarReporte('personal')}>
+            <button
+              type="button"
+              className="export-action-card"
+              onClick={() => exportarReporte('personal')}
+              disabled={personalVisible.length === 0}
+            >
               <span className="export-action-icon" style={{ background: 'rgba(59, 130, 246, 0.14)', color: '#3b82f6' }}><TbUsers /></span>
               <span className="export-action-text">
                 <strong>Personal Técnico</strong>
-                <small>{obtenerPersonalVisible().length} colaboradores</small>
+                <small>{personalVisible.length} colaboradores</small>
               </span>
             </button>
-            <button type="button" className="export-action-card" onClick={() => exportarReporte('flota')}>
+            <button
+              type="button"
+              className="export-action-card"
+              onClick={() => exportarReporte('flota')}
+              disabled={flotaTotal === 0}
+            >
               <span className="export-action-icon" style={{ background: 'rgba(237, 168, 60, 0.14)', color: 'var(--brand-gold-dark)' }}><TbTruck /></span>
               <span className="export-action-text">
                 <strong>Vehículos / Flota</strong>
-                <small>{obtenerFlotaVehiculos().length} unidades</small>
+                <small>{flotaTotal} unidades</small>
               </span>
             </button>
           </div>

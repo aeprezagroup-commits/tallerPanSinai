@@ -77,7 +77,15 @@ export default function DetalleOrden() {
   const { addToast, confirm } = useToast();
   const { currentUser, isAdmin } = useAuth();
   const puedeModificar = puedeModificarOrden(currentUser);
-  const [mecanicos] = useState(() => obtenerMecanicosActivos());
+  const [mecanicos, setMecanicos] = useState(() => obtenerMecanicosActivos());
+  // Se refresca al crearse/borrarse usuarios: los select de receptor, encargado
+  // y apoyos quedaban con nombres dados de baja y ocultaban la asignación real
+  // (mismo patrón que Ordenes.jsx y Taller.jsx).
+  useEffect(() => {
+    const handleUsers = () => setMecanicos(obtenerMecanicosActivos());
+    window.addEventListener('pan_sinai_users_updated', handleUsers);
+    return () => window.removeEventListener('pan_sinai_users_updated', handleUsers);
+  }, []);
 
   const [orden, setOrden] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -88,6 +96,8 @@ export default function DetalleOrden() {
   const [guardandoFinalizacion, setGuardandoFinalizacion] = useState(false);
   const [isReactivarOpen, setIsReactivarOpen] = useState(false);
   const [guardandoReactivar, setGuardandoReactivar] = useState(false);
+  const [guardandoEdicion, setGuardandoEdicion] = useState(false);
+  const guardandoRef = useRef(false);
   const [modalTransicion, setModalTransicion] = useState({
     abierto: false,
     nuevoEstado: '',
@@ -270,9 +280,12 @@ export default function DetalleOrden() {
 
   // Rutas visibles en la edición: sólo las del departamento elegido. El valor
   // que ya trae la orden se conserva como opción para no ocultar datos.
-  const deptoEdit = formEdit.departamento || orden.departamento || 'San Salvador';
+  // Con optional chaining: `orden` aún es null en el primer render (los guards
+  // de loading están más abajo) y acceder a su propiedad lanzaba un TypeError
+  // que dejaba la ficha de la orden en blanco.
+  const deptoEdit = formEdit.departamento || orden?.departamento || 'San Salvador';
   const rutasEdit = obtenerRutasPorDepartamento(deptoEdit);
-  const rutaEdit = formEdit.ruta ?? orden.ruta ?? '';
+  const rutaEdit = formEdit.ruta ?? orden?.ruta ?? '';
 
   const apoyosForm = (Array.isArray(formEdit.mecanicosApoyo) && formEdit.mecanicosApoyo.length > 0)
     ? formEdit.mecanicosApoyo
@@ -351,6 +364,11 @@ export default function DetalleOrden() {
       return;
     }
 
+    // Bloqueo contra doble clic: mientras el diálogo de confirmación y la
+    // escritura están en curso, un segundo clic abría otro confirm y disparaba
+    // una segunda actualización con su propio toast.
+    if (guardandoRef.current) return;
+
     const confirmadoEdicion = await confirm({
       title: '¿Guardar cambios de la orden?',
       message: `Se actualizará la orden ${formatoOT(orden)} (${orden?.placa || 'unidad'}) con los datos modificados.`,
@@ -360,6 +378,8 @@ export default function DetalleOrden() {
     });
     if (!confirmadoEdicion) return;
 
+    guardandoRef.current = true;
+    setGuardandoEdicion(true);
     try {
       const cMo = Math.max(0, parseFloat(formEdit.costoManoObra) || 0);
       const docsNorm = docsForm
@@ -392,9 +412,9 @@ export default function DetalleOrden() {
         placa: placaNorm,
         marca: formEdit.marca,
         modelo: formEdit.modelo,
-        numMotor: formEdit.numMotor,
-        vin: filtrarVIN(formEdit.vin),
-        anio: formEdit.anio,
+        numMotor: formEdit.numMotor || '',
+        vin: filtrarVIN(formEdit.vin) || '',
+        anio: formEdit.anio || '',
         kilometraje: formEdit.kilometraje ? Number(formEdit.kilometraje) : (orden.kilometraje || null),
         departamento: formEdit.departamento || orden.departamento,
         // `??` conserva una ruta vacía si el usuario la limpió al cambiar de
@@ -411,12 +431,16 @@ export default function DetalleOrden() {
           dte: provNorm[0]?.dte || '',
           valeAlmacen: docsNorm.find(d => d.tipo === 'almacen')?.vale || ''
         } : {}),
-        conductorEntrega: formEdit.conductorEntrega,
-        mecanicoReceptor: formEdit.mecanicoReceptor,
-        diagnosticoInicial: formEdit.diagnosticoInicial,
-        tipoTrabajo: formEdit.tipoTrabajo,
-        areaPrincipal: formEdit.areaPrincipal,
-        mecanicoAsignado: formEdit.mecanicoAsignado,
+        // Firestore rechaza `undefined` ("Unsupported field value"): si algún
+        // documento antiguo no traía uno de estos campos, TODA la edición
+        // fallaba con el genérico "Error al actualizar". Se normaliza igual que
+        // al crear la orden.
+        conductorEntrega: formEdit.conductorEntrega || '',
+        mecanicoReceptor: formEdit.mecanicoReceptor || '',
+        diagnosticoInicial: formEdit.diagnosticoInicial || '',
+        tipoTrabajo: formEdit.tipoTrabajo || '',
+        areaPrincipal: formEdit.areaPrincipal || '',
+        mecanicoAsignado: formEdit.mecanicoAsignado || '',
         mecanicosApoyo: apoyosForm.map(v => (v || '').trim()),
         mecanicoAsignado2: apoyosForm.map(v => (v || '').trim()).find(Boolean) || null,
         tiempoEstimadoHoras: parseFloat(formEdit.tiempoEstimadoHoras) || 0,
@@ -427,6 +451,9 @@ export default function DetalleOrden() {
     } catch (err) {
       console.error(err);
       addToast('Error al actualizar', 'error');
+    } finally {
+      guardandoRef.current = false;
+      setGuardandoEdicion(false);
     }
   };
 
@@ -1660,8 +1687,16 @@ export default function DetalleOrden() {
           <button className="btn btn-secondary btn-lg" onClick={cancelarEdicion}>
             Cancelar
           </button>
-          <button className="btn btn-primary btn-lg" onClick={handleGuardar}>
-            <TbCircleCheck /> Guardar Cambios
+          <button
+            className="btn btn-primary btn-lg"
+            onClick={handleGuardar}
+            disabled={guardandoEdicion}
+          >
+            {guardandoEdicion ? (
+              <>Guardando…</>
+            ) : (
+              <><TbCircleCheck /> Guardar Cambios</>
+            )}
           </button>
         </div>
       )}

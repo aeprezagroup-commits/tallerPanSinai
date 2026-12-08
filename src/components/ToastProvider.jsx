@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   TbCircleCheck,
@@ -131,8 +131,13 @@ export function ToastProvider({ children }) {
     info: <TbInfoCircle size={20} />
   };
 
+  // El valor del contexto se memoiza: sin esto, cada toast y cada diálogo de
+  // confirmación creaba un objeto nuevo y re-renderizaba todos los consumidores
+  // (Layout, Sidebar, ControlSesion y todas las páginas).
+  const contexto = useMemo(() => ({ addToast, confirm }), [addToast, confirm]);
+
   return (
-    <ToastContext.Provider value={{ addToast, confirm }}>
+    <ToastContext.Provider value={contexto}>
       {children}
 
       {createPortal(

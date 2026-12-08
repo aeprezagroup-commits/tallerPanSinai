@@ -1,5 +1,5 @@
 import BotonVolver from '../components/BotonVolver';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   TbCircleCheck,
@@ -91,11 +91,16 @@ export default function Salida() {
     return () => unsubscribe();
   }, [intentoCarga]);
 
-  const ordenesVisibles = filtrarOrdenesPorUsuario(ordenes, currentUser);
-
-  const ordenesListas = ordenesVisibles.filter(o => o.estado === 'listo_entrega' || o.estado === 'finalizado');
-  const otrasEnTaller = ordenesVisibles.filter(o => o.estado !== 'finalizado' && o.estado !== 'listo_entrega' && o.estado !== 'entregado' && o.estado !== 'cancelado');
-  const ordenActual = ordenesVisibles.find(o => o.id === ordenSeleccionadaId);
+  // Tres recorridos sobre la colección + ordenación: se memoizan para que el
+  // reloj de 30 s y cada snapshot no re-filtren toda la lista en cada render.
+  const { ordenesListas, otrasEnTaller, ordenActual } = useMemo(() => {
+    const visibles = filtrarOrdenesPorUsuario(ordenes, currentUser);
+    return {
+      ordenesListas: visibles.filter(o => o.estado === 'listo_entrega' || o.estado === 'finalizado'),
+      otrasEnTaller: visibles.filter(o => o.estado !== 'finalizado' && o.estado !== 'listo_entrega' && o.estado !== 'entregado' && o.estado !== 'cancelado'),
+      ordenActual: visibles.find(o => o.id === ordenSeleccionadaId),
+    };
+  }, [ordenes, currentUser, ordenSeleccionadaId]);
 
   const claveFotos = ordenActual?.placa || '';
   const [claveFotosPrevia, setClaveFotosPrevia] = useState(null);

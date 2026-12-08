@@ -59,7 +59,9 @@ function saveLocalGastos(lista) {
 export function montoConDescuento(g) {
   const base = Number(g?.monto) || 0;
   const desc = Number(g?.descuento) || 0;
-  return Math.max(0, base - desc);
+  // Redondeo a 2 decimales: la resta en punto flotante dejaba artefactos
+  // (0.30000000000000004) que se propagaban a totales y a la exportación.
+  return Math.round(Math.max(0, base - desc) * 100) / 100;
 }
 
 export function escucharGastos(callback, onError) {

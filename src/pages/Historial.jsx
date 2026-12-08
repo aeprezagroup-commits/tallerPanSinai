@@ -9,6 +9,7 @@ import {
   TbDownload, TbMapPin, TbStack2, TbReportMoney, TbAlertTriangle
 } from '../icons';
 import { escucharOrdenes, formatoOT } from '../firebase/ordenesService';
+import { ORDENES_POR_PAGINA } from '../utils/ordenarOrdenes';
 import { obtenerMecanicosActivos } from '../services/usuariosService';
 import { obtenerFlotaVehiculos } from '../services/vehiculosService';
 import StatusBadge from '../components/StatusBadge';
@@ -41,6 +42,9 @@ export default function Historial() {
   const [filtroEstado, setFiltroEstado] = useState('Todos');
   const [fechaDesde, setFechaDesde] = useState('');
   const [fechaHasta, setFechaHasta] = useState('');
+  // El histórico crece sin límite: renderizar de golpe todas las filas volvía
+  // la pantalla progresivamente más lenta. Se pagina igual que Órdenes.
+  const [visibles, setVisibles] = useState(ORDENES_POR_PAGINA);
   const [vista, setVista] = useVistaGuardada('historial', () => (typeof window !== 'undefined' && window.innerWidth < 900) ? 'cards' : 'fila');
 
   useEffect(() => {
@@ -119,6 +123,17 @@ export default function Historial() {
       return true;
     });
   }, [ordenes, filtroTexto, filtroArea, filtroMecanico, filtroEstado, fechaDesde, fechaHasta]);
+
+  // Al cambiar el total filtrado (un filtro nuevo o una orden que sale del
+  // rango) se reinicia la paginación para no mostrar una página vacía o de más.
+  const [totalPrevio, setTotalPrevio] = useState(ordenesFiltradas.length);
+  if (totalPrevio !== ordenesFiltradas.length) {
+    setTotalPrevio(ordenesFiltradas.length);
+    setVisibles(ORDENES_POR_PAGINA);
+  }
+
+  const ordenesMostradas = ordenesFiltradas.slice(0, visibles);
+  const pendientesCargar = ordenesFiltradas.length - ordenesMostradas.length;
 
   const formatFecha = (timestamp) => {
     if (!timestamp?.toDate) return '—';
@@ -377,7 +392,7 @@ export default function Historial() {
                     </td>
                   </tr>
                 ) : (
-                  ordenesFiltradas.map((ord) => (
+                  ordenesMostradas.map((ord) => (
                     <tr key={ord.id}>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700 }}>
                         {formatoOT(ord)}
@@ -442,7 +457,7 @@ export default function Historial() {
           </div>
         ) : (
           <div className="order-cards-grid">
-            {ordenesFiltradas.map((ord) => (
+            {ordenesMostradas.map((ord) => (
               <div key={ord.id} className={`order-card estado-${ord.estado}`} style={{ display: 'flex', flexDirection: 'column' }}>
                 <div className="order-card-header">
                   <div>
@@ -509,6 +524,19 @@ export default function Historial() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {pendientesCargar > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setVisibles(v => v + ORDENES_POR_PAGINA)}
+              title={`Desplegar ${pendientesCargar} órdenes más del histórico`}
+            >
+              Cargar más órdenes ({pendientesCargar})
+            </button>
           </div>
         )}
       </div>
