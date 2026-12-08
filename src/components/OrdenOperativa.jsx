@@ -423,6 +423,23 @@ export default function OrdenOperativa({ orden, todasLasOrdenes = [], mecanicos 
   const enCurso = orden.trabajoEnCurso || orden.estado === 'en_proceso';
   const actividades = orden.actividades || [];
 
+  // Sólo hay que repintar cuando hay un tramo cronometrado en curso: con una
+  // tarjeta por orden, un intervalo por tarjeta re-renderizaba ~30 componentes
+  // cada 30 s aunque ninguna unidad estuviera trabajando.
+  const hayTramoActivo = Boolean(orden.trabajoEnCurso && orden.tiempoInicioTrabajo);
+
+  useEffect(() => {
+    if (!hayTramoActivo) return undefined;
+    // Al arrancar el tramo, `ahora` sigue siendo la hora de montaje de la
+    // tarjeta: se refresca de inmediato (asíncrono, no durante el render).
+    const arranque = setTimeout(() => setAhora(Date.now()), 0);
+    const reloj = setInterval(() => setAhora(Date.now()), 30000);
+    return () => {
+      clearTimeout(arranque);
+      clearInterval(reloj);
+    };
+  }, [hayTramoActivo]);
+
   return (
     <>
       <div className="order-card-info" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
