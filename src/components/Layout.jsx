@@ -19,36 +19,15 @@ import Sidebar from './Sidebar';
 
 const ANIO_ACTUAL = new Date().getFullYear();
 
-// Fallback de la carga diferida: mismo lenguaje visual que PantallaCarga
-// (AuthProvider) para que la transición se sienta parte del sistema.
+// Fallback de la carga diferida: usa EXACTAMENTE el mismo markup que el loader
+// de datos de las páginas (.loading-spinner > .spinner). Si se usa otro visual,
+// el usuario ve dos spinners seguidos —uno al descargar el chunk y otro al traer
+// los datos—; con el mismo markup el cambio es imperceptible y sólo se percibe
+// UN spinner durante toda la navegación.
 function CargandoRuta() {
   return (
-    <div
-      className="animate-fade-in"
-      style={{
-        minHeight: '50vh',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 12,
-        color: 'var(--color-text-muted)',
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: 12,
-        letterSpacing: '0.16em',
-      }}
-    >
-      <span
-        style={{
-          width: 26,
-          height: 26,
-          border: '2px solid var(--color-border)',
-          borderTopColor: 'var(--color-accent)',
-          borderRadius: '50%',
-          animation: 'spin 0.8s linear infinite',
-        }}
-      />
-      CARGANDO…
+    <div className="loading-spinner">
+      <div className="spinner" />
     </div>
   );
 }
