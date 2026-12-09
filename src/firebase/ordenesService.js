@@ -659,6 +659,48 @@ export async function finalizarActividad(ordenId, actividadId, notasFinales = ''
   });
 }
 
+// Reabre una actividad ya finalizada y la deja en 'pendiente' para que pueda
+// iniciarse de nuevo. Existe porque una actividad finalizada no ofrece botones
+// en la UI y iniciarActividad() la rechaza: sin esta función, quien elegía
+// "Mantener en taller" al completar el trabajo quedaba bloqueado y sólo un
+// administrador podía destrabar la OT desde el detalle de la orden.
+// Se conserva el tiempo acumulado (se sigue sumando al re-finalizar) y queda
+// constancia en las observaciones.
+export async function reabrirActividad(ordenId, actividadId, motivo = '') {
+  let contexto = null;
+  await mutarOrden(ordenId, (orden) => {
+    const actividades = orden.actividades || [];
+    const objetivo = actividades.find(act => act.id === actividadId);
+    if (!objetivo) throw new Error('La actividad indicada ya no existe en esta orden.');
+    if (objetivo.estado !== 'finalizado') {
+      throw new Error(`La actividad "${objetivo.descripcion}" no está finalizada.`);
+    }
+    contexto = { descripcion: objetivo.descripcion };
+
+    return {
+      actividades: actividades.map(act => {
+        if (act.id !== actividadId) return act;
+        return {
+          ...act,
+          estado: 'pendiente',
+          inicioHora: null,
+          motivoPausa: '',
+          observaciones: `${act.observaciones ? `${act.observaciones}\n` : ''}[Reabierta]: ${motivo || 'Reabierta para continuar el trabajo en taller'}`
+        };
+      })
+    };
+  });
+
+  registrarBitacora({
+    tipo: TIPOS_BITACORA.ORDEN,
+    accion: 'estado',
+    detalle: `Reabrió la actividad "${contexto?.descripcion || ''}" de la orden ${ordenId}`,
+    datos: { id: ordenId, actividad: contexto?.descripcion || '', motivo: motivo || '' },
+  });
+
+  return contexto;
+}
+
 export async function iniciarTrabajo(id) {
   return mutarOrden(id, (orden) => {
     // Doble clic o dos dispositivos: sin esta guarda, cada clic sumaba una

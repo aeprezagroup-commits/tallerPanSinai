@@ -12,6 +12,7 @@ import {
   iniciarActividad,
   pausarActividad,
   finalizarActividad,
+  reabrirActividad,
   agregarActividad,
   reactivarOrden,
   formatoOT
@@ -377,7 +378,29 @@ export default function OrdenOperativa({ orden, todasLasOrdenes = [], mecanicos 
           });
           addToast(`Trabajo completado en ${orden.placa || 'la unidad'}. Orden lista para la siguiente fase.`, 'success');
         } else {
-          addToast('Todas las tareas quedaron concluidas. La orden permanece en taller para revisión.', 'info');
+          // "Mantener en taller" sin más: la OT quedaba con todas las
+          // actividades finalizadas y sin botones en la UI, de modo que el
+          // mecánico ya no podía reiniciar nada (sólo un admin, desde el
+          // detalle). Se ofrece reabrir la actividad recién cerrada.
+          try {
+            const reabrir = await confirm({
+              title: 'Mantener la OT en taller',
+              message: `Todas las tareas de ${orden.placa || 'la unidad'} quedaron cerradas. ¿Desea reabrir la actividad "${act.descripcion}" para poder seguir trabajando en ella?`,
+              confirmText: 'Sí, reabrirla',
+              cancelText: 'No, dejarla cerrada',
+              danger: false,
+              icon: <TbRotateClockwise size={28} />
+            });
+            if (reabrir) {
+              await reabrirActividad(orden.id, act.id, 'Reabierta al mantener la OT en taller');
+              addToast(`Actividad "${act.descripcion}" reabierta. Pulse Iniciar para retomarla.`, 'success');
+            } else {
+              addToast('Todas las tareas quedaron concluidas. La orden permanece en taller para revisión.', 'info');
+            }
+          } catch (err) {
+            console.error(err);
+            addToast('No se pudo reabrir la actividad: ' + err.message, 'error');
+          }
         }
       } else {
         addToast(`Actividad concluida: ${act.descripcion}`, 'success');
