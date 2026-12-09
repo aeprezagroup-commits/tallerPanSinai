@@ -103,8 +103,7 @@ export default function ScannerModal({ isOpen, onClose, onScanSuccess }) {
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    // Escape cierra el modal (mismo comportamiento que ToastProvider y
-    // CommandPalette); antes sólo se podía salir por el botón o el overlay.
+    // Escape cierra el modal (mismo comportamiento que ToastProvider y CommandPalette).
     const alPulsar = (e) => {
       if (e.key !== 'Escape') return;
       // Si hay un diálogo de confirmación abierto por encima, Escape es suyo:

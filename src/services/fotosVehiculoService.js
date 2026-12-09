@@ -122,8 +122,9 @@ export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
 
   const actual = await obtenerFotosBase(key);
   const nuevo = { ...actual, placa: key };
-  const hashes = { ...(actual.hashes || {}) };
+  const hashes = { ...actual.hashes };
   const errores = [];
+  let huboCambiosDeArchivo = false;
 
   for (const lado of LADOS_VEHICULO) {
     const val = cambios[lado];
@@ -143,6 +144,7 @@ export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
       continue;
     }
 
+    huboCambiosDeArchivo = true;
     try {
       const url = await subirFoto(val, key, lado, {
         carpeta: 'vehiculos',
@@ -153,12 +155,21 @@ export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
         nuevo[lado] = url;
         const hashNuevo = cambios.hashes && cambios.hashes[lado];
         if (hashNuevo) hashes[lado] = hashNuevo;
+      } else {
+        errores.push(lado);
+        nuevo[lado] = actual[lado] || '';
       }
     } catch (err) {
       console.error(`Error subiendo foto ${lado} de ${key}:`, err);
       errores.push(lado);
-      nuevo[lado] = actual[lado] || ''; 
+      nuevo[lado] = actual[lado] || '';
     }
+  }
+
+  // Si se intentó subir al menos una foto nueva y todas fallaron, no se guarda
+  // el registro para evitar perder fotos previas sin advertencia.
+  if (huboCambiosDeArchivo && errores.length === LADOS_VEHICULO.filter(l => cambios[l] !== undefined && cambios[l] !== null && typeof cambios[l] !== 'string').length) {
+    return { registro: actual, errores, falloTotal: true };
   }
 
   nuevo.hashes = hashes;

@@ -31,9 +31,9 @@ function Sidebar({
       icon: <TbLogout size={28} />
     });
     if (salir) {
-      logout();
+      await logout();
       addToast('Sesión finalizada correctamente. ¡Hasta pronto!', 'info');
-      navigate('/');
+      navigate('/', { replace: true });
     }
   };
 

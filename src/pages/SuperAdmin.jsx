@@ -479,7 +479,7 @@ export default function SuperAdmin() {
                 type="search"
                 value={busqueda}
                 onChange={(e) => { setBusqueda(e.target.value); setVisibles(60); }}
-                placeholder="Buscar por persona, placa, texto o acción…"
+                placeholder="Buscar persona, placa o acción…"
                 style={{
                   width: '100%', boxSizing: 'border-box',
                   background: 'var(--color-bg-primary)',

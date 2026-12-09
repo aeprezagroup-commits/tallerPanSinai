@@ -92,6 +92,25 @@ export function escucharGastos(callback, onError) {
 
 export async function guardarGasto(gasto) {
   const limpio = { ...gasto };
+
+  // Validación de campos obligatorios antes de escribir en cualquier destino.
+  const fecha = String(limpio.fecha || '').trim();
+  const tipo = String(limpio.tipo || '').trim();
+  const proveedor = String(limpio.proveedor || '').trim();
+  const monto = Number(limpio.monto);
+  const descuento = Number(limpio.descuento) || 0;
+  const centroCosto = String(limpio.centroCosto || '').trim();
+
+  if (!fecha) throw new Error('La fecha es obligatoria.');
+  if (!tipo) throw new Error('El tipo de gasto es obligatorio.');
+  if (!proveedor) throw new Error('El proveedor es obligatorio.');
+  if (!Number.isFinite(monto) || monto < 0) throw new Error('El monto debe ser un número válido mayor o igual a 0.');
+  if (!centroCosto) throw new Error('El centro de costo es obligatorio.');
+
+  const montoFinal = Math.round(Math.max(0, monto - descuento) * 100) / 100;
+  limpio.monto = montoFinal;
+  limpio.descuento = descuento;
+
   if (isFirebaseConfigured && db) {
     await addDoc(collection(db, GASTOS_COLLECTION), { ...limpio, creadoEn: serverTimestamp() });
     contarEscritura(aproximarBytes(limpio));

@@ -1030,7 +1030,7 @@ export default function Admin({ seccion = 'personal' }) {
               <input
                 type="text"
                 className="form-input"
-                placeholder="Buscar por nombre, cargo, rol o zona..."
+                placeholder="Buscar nombre, cargo o rol..."
                 value={busquedaUsuario}
                 onChange={e => setBusquedaUsuario(e.target.value)}
               />
@@ -1351,7 +1351,7 @@ export default function Admin({ seccion = 'personal' }) {
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Buscar por placa, modelo o motorista..."
+                  placeholder="Buscar placa, modelo o motorista..."
                   value={busquedaVehiculo}
                   onChange={e => setBusquedaVehiculo(e.target.value)}
                 />

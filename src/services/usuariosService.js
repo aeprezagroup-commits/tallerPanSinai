@@ -90,10 +90,9 @@ export function obtenerUsuarios() {
     const r1 = migrarRoles(datos);
     const r2 = migrarZonas(r1.usuarios);
     const r3 = migrarNombresMayusculas(r2.usuarios);
-    if (r1.cambio || r2.cambio || r3.cambio) {
-      guardarUsuarios(r3.usuarios);
-      r3.usuarios.forEach((u) => repoUsuarios.persistirUno(u));
-    }
+    // Solo lectura: las migraciones de legado se aplican en memoria y se
+    // persisten una sola vez al hidratar (hidratarUsuarios), no en cada
+    // llamada, para evitar escrituras masivas en Firestore/localStorage.
     return r3.usuarios;
   } catch {
     return USUARIOS_INICIALES;
@@ -126,11 +125,34 @@ export function registrarUidFirebase(id, uid, emailAuth = '') {
   return usuarios[index];
 }
 
+// Ejecuta las migraciones de legado una sola vez al iniciar la app y las
+// persiste. Después, obtenerUsuarios() es solo lectura.
+function aplicarMigracionesDeLegado() {
+  try {
+    const datos = repoUsuarios.obtener();
+    const r1 = migrarRoles(datos);
+    const r2 = migrarZonas(r1.usuarios);
+    const r3 = migrarNombresMayusculas(r2.usuarios);
+    if (r1.cambio || r2.cambio || r3.cambio) {
+      guardarUsuarios(r3.usuarios);
+      r3.usuarios.forEach((u) => repoUsuarios.persistirUno(u));
+    }
+  } catch (e) {
+    console.warn('[usuarios] migración de legado fallida:', e);
+  }
+}
+
 export function hidratarUsuarios() {
-  return repoUsuarios.hidratar().catch((e) => {
-    console.warn('[usuarios] hidratación fallida:', e);
-    return { origen: 'local', total: obtenerUsuarios().length };
-  });
+  return repoUsuarios.hidratar()
+    .then((resultado) => {
+      aplicarMigracionesDeLegado();
+      return resultado;
+    })
+    .catch((e) => {
+      console.warn('[usuarios] hidratación fallida:', e);
+      aplicarMigracionesDeLegado();
+      return { origen: 'local', total: obtenerUsuarios().length };
+    });
 }
 
 export function esperarHidratacionUsuarios() {

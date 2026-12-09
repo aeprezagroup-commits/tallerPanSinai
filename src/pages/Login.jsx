@@ -16,6 +16,7 @@ import { reintentarLogo } from '../utils/logoSinai';
 import { useToast } from '../components/ToastContext';
 import { VERSION_TEXT } from '../version';
 import { aTitulo } from '../utils/formato';
+import { verificarBloqueoLogin, registrarFalloLogin, limpiarIntentosLogin } from '../utils/intentosLogin';
 
 const ANIO_ACTUAL = new Date().getFullYear();
 
@@ -23,8 +24,6 @@ export default function Login() {
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  // Se eliminó el checkbox "Recordar sesión": era un no-op (no había
-  // lógica de persistencia asociada) y engañaba al usuario.
   const [verPassword, setVerPassword] = useState(false);
 
   const { login, loading, currentUser } = useAuth();
@@ -41,15 +40,25 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    // Bloqueo local por intentos fallidos consecutivos (freno de fuerza bruta).
+    const bloqueo = verificarBloqueoLogin();
+    if (bloqueo) {
+      setError(bloqueo);
+      return;
+    }
+
     try {
       const user = await login(usuario, password);
+      limpiarIntentosLogin();
       addToast(
         `${user.sexo === 'mujer' ? 'Bienvenida' : 'Bienvenido'}, ${aTitulo(user.nombre)} (${user.rol.toUpperCase()})`,
         'success'
       );
-      navigate(DESTINO_INICIO);
+      navigate(DESTINO_INICIO, { replace: true });
     } catch (err) {
-      setError(err.message || 'Error de credenciales.');
+      const mensaje = registrarFalloLogin();
+      setError(err.message || mensaje || 'Error de credenciales.');
     }
   };
 

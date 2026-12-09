@@ -22,20 +22,5 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
-    <script>
-      window.addEventListener('pageshow', function (evento) {
-        if (!evento.persisted) {
-          try { sessionStorage.removeItem('pan_sinai_recarga_cache'); } catch (e) {}
-          return;
-        }
-        try {
-          if (sessionStorage.getItem('pan_sinai_recarga_cache') === '1') return;
-          if ((window.__formulariosSucios || 0) > 0) return;
-          sessionStorage.setItem('pan_sinai_recarga_cache', '1');
-        } catch (e) {}
-        window.__recargaVersion = true;
-        window.location.reload();
-      });
-    </script>
   </body>
 </html>

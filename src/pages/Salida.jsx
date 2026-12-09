@@ -20,6 +20,7 @@ import { filtrarOrdenesPorUsuario, apoyosDeOrden } from '../services/permisosSer
 import StatusBadge from '../components/StatusBadge';
 import InspectionCertificateModal from '../components/InspectionCertificateModal';
 import IconoMascara from '../components/IconoMascara';
+import { archivoAJPEG } from '../utils/imagenUtils';
 import CameraModal from '../components/CameraModal';
 
 const LADOS_FICHA = [
@@ -37,8 +38,6 @@ export default function Salida() {
   const [ordenSeleccionadaId, setOrdenSeleccionadaId] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [isCertOpen, setIsCertOpen] = useState(false);
-  // Se refresca mientras la pantalla está abierta; antes se congelaba
-  // al montar y un cierre tardío registraba la hora de apertura.
   const [fechaSalidaTexto, setFechaSalidaTexto] = useState(() => new Date().toLocaleString('es-SV'));
   const [vista, setVista] = useVistaGuardada('salida', 'fila');
 
@@ -142,9 +141,10 @@ export default function Salida() {
 
     setActualizandoLado(lado);
     try {
+      const fileJPEG = await archivoAJPEG(file);
       const { registro, errores } = await guardarFotosBase(
         ordenActual.placa,
-        { [lado]: file },
+        { [lado]: fileJPEG },
         currentUser?.nombre || ''
       );
       if (errores.length > 0) {
@@ -154,7 +154,7 @@ export default function Salida() {
           7000
         );
       } else {
-        setFotosBase((prev) => ({ ...prev, ...(registro || {}) }));
+        setFotosBase((prev) => ({ ...prev, ...registro }));
         addToast(`Foto ${lado} actualizada en la base del vehículo.`, 'success');
       }
     } catch (err) {
@@ -188,6 +188,16 @@ export default function Salida() {
 
     if (!personaRetira.trim()) {
       addToast('Indique el nombre del motorista que retira la unidad.', 'warning');
+      return;
+    }
+
+    const fotosSalida = Array.isArray(ordenActual?.fotosSalida) ? ordenActual.fotosSalida : [];
+    const fotosLados = ordenActual?.fotosLados || {};
+    const ladosConFoto = Object.values(fotosLados).filter(Boolean).length;
+    const ladosBaseConFoto = ['frontal', 'lateralIzquierdo', 'lateralDerecho', 'trasera']
+      .filter((k) => Boolean(fotosBase?.[k])).length;
+    if (fotosSalida.length === 0 && ladosConFoto === 0 && ladosBaseConFoto === 0) {
+      addToast('Debe registrar al menos una foto de salida del vehículo antes de cerrar la orden.', 'warning');
       return;
     }
 
@@ -539,7 +549,7 @@ export default function Salida() {
               <textarea
                 className="form-textarea"
                 rows={4}
-                placeholder="Detalle de trabajos, repuestos, pruebas de ruta o recomendaciones para el conductor..."
+                placeholder="Trabajos realizados o recomendaciones..."
                 value={observacionesFinales}
                 onChange={(e) => setObservacionesFinales(e.target.value)}
               />

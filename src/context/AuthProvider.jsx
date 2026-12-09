@@ -74,7 +74,9 @@ export function AuthProvider({ children }) {
 
   const [loading, setLoading] = useState(false);
 
-  const [authListo, setAuthListo] = useState(!isFirebaseConfigured || !auth);
+  const [authListo, setAuthListo] = useState(() =>
+    Boolean(leerSesionLocal()) || !isFirebaseConfigured || !auth
+  );
 
   const [catalogos, setCatalogos] = useState(null);
 
@@ -86,10 +88,44 @@ export function AuthProvider({ children }) {
         localStorage.removeItem('pan_sinai_auth_user');
       }
     } catch (e) {
-      // Cuota de localStorage llena: la sesión sigue viva en memoria/Auth.
       console.warn('No se pudo persistir la sesión local:', e);
     }
   }, [currentUser]);
+
+  useEffect(() => {
+    const sincronizarDesdeStorage = () => {
+      const local = paraMostrar(leerSesionLocal());
+      setCurrentUser((prev) => {
+        if (!prev && !local) return prev;
+        if (prev && local && prev.id === local.id && prev.rol === local.rol && prev.uid === local.uid) {
+          return prev;
+        }
+        return local;
+      });
+    };
+
+    const alCambiarStorage = (e) => {
+      if (e.key && e.key !== 'pan_sinai_auth_user') return;
+      sincronizarDesdeStorage();
+    };
+
+    const alMostrarPagina = (e) => {
+      if (e.persisted) sincronizarDesdeStorage();
+    };
+
+    const alVisible = () => {
+      if (document.visibilityState === 'visible') sincronizarDesdeStorage();
+    };
+
+    window.addEventListener('storage', alCambiarStorage);
+    window.addEventListener('pageshow', alMostrarPagina);
+    document.addEventListener('visibilitychange', alVisible);
+    return () => {
+      window.removeEventListener('storage', alCambiarStorage);
+      window.removeEventListener('pageshow', alMostrarPagina);
+      document.removeEventListener('visibilitychange', alVisible);
+    };
+  }, []);
 
   useEffect(() => {
     const refrescarSesion = () => {
@@ -311,6 +347,10 @@ export function AuthProvider({ children }) {
       });
       setCurrentUser(null);
       await new Promise((r) => setTimeout(r, 400));
+    }
+    try {
+      localStorage.removeItem('pan_sinai_auth_user');
+    } catch {
     }
     await cerrarSesionFirebase();
     await asegurarSesionAnonima();

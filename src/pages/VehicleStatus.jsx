@@ -27,6 +27,7 @@ const aFechaTexto = (ts) => {
 
 export default function VehicleStatus() {
   const [query, setQuery] = useState('');
+  const [ordenSeleccionadaId, setOrdenSeleccionadaId] = useState('');
   const [vistaUnidades, setVistaUnidades] = useVistaGuardada('estado-unidades', () => (typeof window !== 'undefined' && window.innerWidth < 900) ? 'cards' : 'fila');
   const [ordenes, setOrdenes] = useState([]);
   const { currentUser, isAdmin } = useAuth();
@@ -40,27 +41,41 @@ export default function VehicleStatus() {
     return () => unsubscribe();
   }, []);
 
-  const { vehiculo, ordenActual, error } = useMemo(() => {
+  const { vehiculo, ordenActual, ordenesActivasPlaca, error } = useMemo(() => {
     const limpia = query.trim().toUpperCase();
-    if (!limpia) return { vehiculo: null, ordenActual: null, error: '' };
+    if (!limpia) return { vehiculo: null, ordenActual: null, ordenesActivasPlaca: [], error: '' };
     const v = buscarVehiculoCatalogo(limpia);
-    const ord = ordenes.find(
-      (o) => o.placa?.toUpperCase() === limpia && o.estado !== 'entregado'
-    ) || ordenes.find((o) => o.placa?.toUpperCase() === limpia);
+    const todasPlaca = ordenes.filter((o) => o.placa?.toUpperCase() === limpia);
+    const activas = todasPlaca
+      .filter((o) => o.estado !== 'entregado' && o.estado !== 'cancelado')
+      .sort((a, b) => {
+        const histA = a.historialEstados?.[a.historialEstados.length - 1]?.fecha;
+        const histB = b.historialEstados?.[b.historialEstados.length - 1]?.fecha;
+        const tA = new Date(histA || a.ultimaActualizacion?.toDate?.() || a.fechaIngreso?.toDate?.() || a.fechaIngreso || 0).getTime() || 0;
+        const tB = new Date(histB || b.ultimaActualizacion?.toDate?.() || b.fechaIngreso?.toDate?.() || b.fechaIngreso || 0).getTime() || 0;
+        return tB - tA;
+      });
+
+    const ord = (ordenSeleccionadaId && todasPlaca.find((o) => o.id === ordenSeleccionadaId))
+      || activas[0]
+      || todasPlaca[0]
+      || null;
 
     if (!v && !ord) {
       return {
         vehiculo: null,
         ordenActual: null,
+        ordenesActivasPlaca: [],
         error: `No se encontraron registros para la placa ${limpia}. Verifica que la placa esté escrita correctamente.`
       };
     }
     return {
       vehiculo: v || { placa: limpia, marca: 'Vehículo Registrado', modelo: 'En Flota Pan Sinaí' },
-      ordenActual: ord || null,
+      ordenActual: ord,
+      ordenesActivasPlaca: activas,
       error: ''
     };
-  }, [query, ordenes]);
+  }, [query, ordenes, ordenSeleccionadaId]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -68,15 +83,25 @@ export default function VehicleStatus() {
 
   const getEtapaIndex = (estado) => {
     switch (estado) {
-      case 'ingresado': return 0;
-      case 'diagnostico': return 1;
+      case 'ingresado':
+        return 0;
+      case 'diagnostico':
+      case 'pendiente_diagnostico':
+        return 1;
       case 'en_proceso':
-      case 'pausado': return 2;
+      case 'pausado':
+      case 'esperando_repuestos':
+      case 'pendiente_autorizacion':
+        return 2;
       case 'inspeccion':
-      case 'salida': return 3;
+      case 'salida':
+        return 3;
       case 'finalizado':
-      case 'entregado': return 4;
-      default: return 0;
+      case 'listo_entrega':
+      case 'entregado':
+        return 4;
+      default:
+        return 0;
     }
   };
 
@@ -143,9 +168,9 @@ export default function VehicleStatus() {
               <input
                 type="text"
                 className="form-input"
-                placeholder="Número de placa de la unidad..."
+                placeholder="Número de placa..."
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setOrdenSeleccionadaId(''); }}
                 style={{
                   fontSize: 14,
                   fontWeight: 700,
@@ -165,7 +190,7 @@ export default function VehicleStatus() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => setQuery('')}
+              onClick={() => { setQuery(''); setOrdenSeleccionadaId(''); }}
               disabled={!query.trim()}
               style={{ padding: '0 20px' }}
             >
@@ -261,11 +286,41 @@ export default function VehicleStatus() {
 
             {ordenActual && (
               <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--color-border)' }}>
+                {ordenesActivasPlaca.length > 1 && (
+                  <div style={{
+                    marginBottom: 14,
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--color-bg-input)',
+                    border: '1px solid var(--color-border)'
+                  }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', marginBottom: 8 }}>
+                      ESTA UNIDAD TIENE {ordenesActivasPlaca.length} ÓRDENES ACTIVAS EN TALLER:
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {ordenesActivasPlaca.map((o) => {
+                        const activa = o.id === ordenActual.id;
+                        return (
+                          <button
+                            key={o.id}
+                            type="button"
+                            onClick={() => setOrdenSeleccionadaId(o.id)}
+                            className={`btn btn-sm ${activa ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{ gap: 6 }}
+                          >
+                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{o.id.slice(0, 8)}</span>
+                            <StatusBadge estado={o.estado} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-secondary)', marginBottom: 14 }}>
                   CICLO DE SERVICIO EN TALLER:
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, position: 'relative' }}>
+                <div className="vehicle-cycle-grid">
                   {ETAPAS.map((etapa, idx) => {
                     const isCompleted = idx < etapaActualIndex;
                     const isCurrent = idx === etapaActualIndex;
@@ -318,21 +373,21 @@ export default function VehicleStatus() {
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
                     <span style={{ color: 'var(--color-text-muted)' }}>Número de Orden:</span>
-                    <strong style={{ fontFamily: 'var(--font-mono)' }}>{ordenActual.id}</strong>
+                    <strong style={{ fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{ordenActual.id}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
                     <span style={{ color: 'var(--color-text-muted)' }}>Mecánico Responsable:</span>
                     <strong style={{ color: 'var(--color-accent)' }}>{ordenActual.mecanicoAsignado || 'En asignación de bahía'}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
                     <span style={{ color: 'var(--color-text-muted)' }}>Prioridad:</span>
                     <span style={{ fontWeight: 700, color: ordenActual.prioridad === 'alta' ? '#ef4444' : '#eab308' }}>
                       {ordenActual.prioridad?.toUpperCase() || 'NORMAL'}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
                     <span style={{ color: 'var(--color-text-muted)' }}>Fecha de Ingreso:</span>
                     <span>{aFechaTexto(ordenActual.fechaIngreso)}</span>
                   </div>
@@ -396,7 +451,7 @@ export default function VehicleStatus() {
 
       <div className="card" style={{ marginTop: 16 }}>
         <div className="form-section-title" style={{ marginTop: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <span><IconoMascara className="icon" src="/iconos/taller-reparacion.png" size={16} /> Unidades en el Taller ({ordenes.filter(o => o.estado !== 'entregado').length})</span>
+          <span><IconoMascara className="icon" src="/iconos/taller-reparacion.png" size={16} /> Unidades en el Taller ({ordenes.filter(o => o.estado !== 'entregado' && o.estado !== 'cancelado').length})</span>
           <div className="btn-group">
             <button
               type="button"
@@ -415,7 +470,7 @@ export default function VehicleStatus() {
           </div>
         </div>
 
-        {ordenes.filter(o => o.estado !== 'entregado').length === 0 ? (
+        {ordenes.filter(o => o.estado !== 'entregado' && o.estado !== 'cancelado').length === 0 ? (
           <p style={{ fontSize: 13, color: 'var(--color-text-muted)', margin: 0 }}>
             No hay unidades activas en el taller en este momento.
           </p>
@@ -431,10 +486,10 @@ export default function VehicleStatus() {
                 </tr>
               </thead>
               <tbody>
-                {ordenes.filter(o => o.estado !== 'entregado').map(o => (
+                {ordenes.filter(o => o.estado !== 'entregado' && o.estado !== 'cancelado').map(o => (
                   <tr
                     key={o.id}
-                    onClick={() => { setQuery(o.placa || ''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                    onClick={() => { setQuery(o.placa || ''); setOrdenSeleccionadaId(o.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                     title="Toca para consultar el estado de esta unidad"
                     style={{ cursor: 'pointer' }}
                   >
@@ -452,11 +507,11 @@ export default function VehicleStatus() {
           </div>
         ) : (
           <div className="order-cards-grid">
-            {ordenes.filter(o => o.estado !== 'entregado').map(o => (
+            {ordenes.filter(o => o.estado !== 'entregado' && o.estado !== 'cancelado').map(o => (
               <div
                 key={o.id}
                 className={`order-card estado-${o.estado}`}
-                onClick={() => { setQuery(o.placa || ''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                onClick={() => { setQuery(o.placa || ''); setOrdenSeleccionadaId(o.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                 title="Toca para consultar el estado de esta unidad"
                 style={{ cursor: 'pointer' }}
               >

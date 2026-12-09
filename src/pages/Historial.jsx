@@ -86,14 +86,16 @@ export default function Historial() {
       const q = filtroTexto.trim().toUpperCase();
       if (q) {
         const qDigitos = filtroTexto.replace(/\D/g, '');
+        const otDigitos = String(o.numeroOrden || '').replace(/\D/g, '');
         const matchPlaca = normalizarPlaca(o.placa).includes(normalizarPlaca(q));
         const matchMarca = o.marca?.toUpperCase().includes(q);
         const matchModelo = o.modelo?.toUpperCase().includes(q);
         const matchId = o.id?.toUpperCase().includes(q);
         const matchConductor = o.conductorEntrega?.toUpperCase().includes(q);
+        const matchMecanicoTexto = o.mecanicoAsignado?.toUpperCase().includes(q);
         const matchOT = formatoOT(o).toUpperCase().includes(q) ||
-          (qDigitos && String(o.numeroOrden || '') === qDigitos);
-        if (!matchPlaca && !matchMarca && !matchModelo && !matchId && !matchConductor && !matchOT) {
+          (qDigitos && otDigitos.includes(qDigitos));
+        if (!matchPlaca && !matchMarca && !matchModelo && !matchId && !matchConductor && !matchMecanicoTexto && !matchOT) {
           return false;
         }
       }
@@ -108,16 +110,15 @@ export default function Historial() {
         return false;
       }
 
-      if (fechaDesde && o.fechaIngreso?.toDate) {
-        const fechaIng = new Date(o.fechaIngreso.toDate());
-        const desde = new Date(fechaDesde);
-        if (fechaIng < desde) return false;
+      if (fechaDesde && o.fechaIngreso) {
+        const fechaIng = o.fechaIngreso?.toDate ? new Date(o.fechaIngreso.toDate()) : new Date(o.fechaIngreso);
+        const desde = new Date(`${fechaDesde}T00:00:00`);
+        if (isNaN(fechaIng.getTime()) || fechaIng < desde) return false;
       }
-      if (fechaHasta && o.fechaIngreso?.toDate) {
-        const fechaIng = new Date(o.fechaIngreso.toDate());
-        const hasta = new Date(fechaHasta);
-        hasta.setHours(23, 59, 59, 999);
-        if (fechaIng > hasta) return false;
+      if (fechaHasta && o.fechaIngreso) {
+        const fechaIng = o.fechaIngreso?.toDate ? new Date(o.fechaIngreso.toDate()) : new Date(o.fechaIngreso);
+        const hasta = new Date(`${fechaHasta}T23:59:59`);
+        if (isNaN(fechaIng.getTime()) || fechaIng > hasta) return false;
       }
 
       return true;
@@ -255,7 +256,7 @@ export default function Historial() {
               <input
                 type="text"
                 className="form-input"
-                placeholder="Buscar por placa, modelo o N° de OT..."
+                placeholder="Buscar placa, modelo o N° OT..."
                 value={filtroTexto}
                 onChange={(e) => setFiltroTexto(e.target.value)}
               />

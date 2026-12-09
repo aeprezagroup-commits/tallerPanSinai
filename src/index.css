@@ -2560,6 +2560,39 @@ input[type='password'],
   box-shadow: var(--shadow-lg);
 }
 
+.vehicle-cycle-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  position: relative;
+}
+
+.cert-modal-header {
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 10px;
+}
+
+.cert-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .vehicle-cycle-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .cert-modal-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 .aviso-actualizacion {
   position: fixed;
   left: 50%;
@@ -2684,7 +2717,40 @@ input[type='password'],
 }
 
 @media (max-width: 540px) {
-  .aviso-actualizacion {
+  .vehicle-cycle-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  position: relative;
+}
+
+.cert-modal-header {
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 10px;
+}
+
+.cert-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .vehicle-cycle-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .cert-modal-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.aviso-actualizacion {
     left: 12px;
     right: 12px;
     bottom: 12px;
@@ -3270,7 +3336,7 @@ h3,
   }
 
   .modal-header>*:last-child {
-    flex-shrink: 0;
+    max-width: 100%;
     margin-left: auto;
   }
 

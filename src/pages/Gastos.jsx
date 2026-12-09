@@ -561,7 +561,7 @@ export default function Gastos() {
             <input
               className="form-input"
               style={{ paddingLeft: 32 }}
-              placeholder="Buscar por CCF/Vale, proveedor, placa u OT..."
+              placeholder="Buscar CCF, vale, placa u OT..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
             />

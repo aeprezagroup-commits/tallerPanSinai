@@ -34,6 +34,7 @@ import IconoMascara from '../components/IconoMascara';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
 import { formatearMiles, formatoKmEntrada, soloDigitos, filtrarCantidad, filtrarTexto } from '../utils/formato';
 import CameraModal from '../components/CameraModal';
+import { archivoAJPEG } from '../utils/imagenUtils';
 
 function construirActividades(tareas, mecanico = '', areaDefault = 'General') {
   return tareas.map((t, i) => ({
@@ -328,18 +329,22 @@ export default function NuevaOrden() {
   const opcionesReceptor = [...new Set([...mecanicos, form.mecanicoReceptor].filter(Boolean))];
   const opcionesEncargado = [...new Set([...mecanicos, form.mecanicoAsignado].filter(Boolean))];
 
-  const guardarFotoLado = (lado, file) => {
+  const guardarFotoLado = async (lado, file) => {
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    // Se lleva la cuenta de las blob URLs creadas para revocarlas
-    // al quitar la foto o al desmontar el componente.
-    const previa = urlPorLadoRef.current[lado];
-    if (previa) {
-      try { URL.revokeObjectURL(previa); } catch { /* ya revocada */ }
+    try {
+      const fileJPEG = await archivoAJPEG(file);
+      const url = URL.createObjectURL(fileJPEG);
+      const previa = urlPorLadoRef.current[lado];
+      if (previa) {
+        try { URL.revokeObjectURL(previa); } catch { }
+      }
+      urlPorLadoRef.current[lado] = url;
+      setFotosLados(prev => ({ ...prev, [lado]: url }));
+      setFotosLadosNuevas(prev => ({ ...prev, [lado]: fileJPEG }));
+    } catch (err) {
+      console.error(err);
+      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
     }
-    urlPorLadoRef.current[lado] = url;
-    setFotosLados(prev => ({ ...prev, [lado]: url }));
-    setFotosLadosNuevas(prev => ({ ...prev, [lado]: file }));
   };
 
   const handleFotoLadoChange = (lado, e) => {
@@ -1215,7 +1220,7 @@ export default function NuevaOrden() {
                   name="diagnosticoInicial"
                   value={form.diagnosticoInicial}
                   onChange={handleChange}
-                  placeholder="Describa el problema o la razón del ingreso..."
+                  placeholder="Describa el motivo del ingreso..."
                   className="form-textarea"
                   rows={3}
                 />
@@ -1413,7 +1418,7 @@ export default function NuevaOrden() {
                   value={nuevaActividad}
                   onChange={(e) => setNuevaActividad(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); agregarActividadManual(); } }}
-                  placeholder="Descripción de la actividad o reparación adicional..."
+                  placeholder="Descripción de la actividad..."
                   enterKeyHint="done"
                 />
                 <button

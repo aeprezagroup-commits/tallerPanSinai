@@ -1,5 +1,5 @@
 import BotonVolver from '../components/BotonVolver';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { normalizarPlaca } from '../utils/placas';
 import { useParams, useNavigate } from 'react-router-dom';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
@@ -16,7 +16,7 @@ import {
   TbX,
   TbPlus,
 } from '../icons';
-import { obtenerOrden, actualizarOrden, eliminarOrden, cambiarEstado, finalizarTrabajo, reactivarOrden, agregarActividad, actualizarActividad, TRANSICIONES_VALIDAS, formatoOT } from '../firebase/ordenesService';
+import { escucharOrdenIndividual, actualizarOrden, eliminarOrden, cambiarEstado, finalizarTrabajo, reactivarOrden, agregarActividad, actualizarActividad, TRANSICIONES_VALIDAS, formatoOT } from '../firebase/ordenesService';
 import { obtenerFotosBase, guardarFotosBase } from '../services/fotosVehiculoService';
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
@@ -31,6 +31,7 @@ import FinalizacionOrdenModal from '../components/FinalizacionOrdenModal';
 import ReactivarOrdenModal from '../components/ReactivarOrdenModal';
 import ModalPortal from '../components/ModalPortal';
 import IconoMascara from '../components/IconoMascara';
+import { archivoAJPEG } from '../utils/imagenUtils';
 import CameraModal from '../components/CameraModal';
 
 const ANIO_MAXIMO = new Date().getFullYear() + 1;
@@ -204,9 +205,10 @@ export default function DetalleOrden() {
   const procesarArchivoBase = async (lado, file) => {
     if (!file || !orden?.placa || !lado) return;
     try {
+      const fileJPEG = await archivoAJPEG(file);
       const { registro: nuevo, errores } = await guardarFotosBase(
         orden.placa,
-        { [lado]: file },
+        { [lado]: fileJPEG },
         currentUser?.nombre || ''
       );
       setFotosBase(nuevo);
@@ -232,27 +234,34 @@ export default function DetalleOrden() {
     await procesarArchivoBase(ladoPendiente, file);
   };
 
-  const cargarOrden = useCallback(async () => {
-    try {
-      const data = await obtenerOrden(id);
-      if (data) {
-        setOrden(data);
-        setFormEdit(data);
-      } else {
-        addToast('Orden no encontrada', 'error');
-        navigate('/ordenes');
-      }
-    } catch (err) {
-      console.error(err);
-      addToast('Error al cargar la orden', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [id, navigate, addToast]);
-
+  // Listener en tiempo real: la orden se actualiza automáticamente cuando otro
+  // usuario cambia su estado, sin necesidad de recargar la página.
   useEffect(() => {
-    (() => { cargarOrden(); })();
-  }, [cargarOrden]);
+    const unsub = escucharOrdenIndividual(
+      id,
+      (data) => {
+        if (!data) {
+          setLoading(false);
+          addToast('Orden no encontrada', 'error');
+          navigate('/ordenes');
+          return;
+        }
+        setOrden(data);
+        // Solo inicializar el formulario de edición la primera vez; después
+        // el usuario es dueño de formEdit mientras edita.
+        if (Object.keys(formEdit).length === 0 && !editando) {
+          setFormEdit(data);
+        }
+        setLoading(false);
+      },
+      (err) => {
+        console.error(err);
+        setLoading(false);
+        addToast('Error al cargar la orden', 'error');
+      }
+    );
+    return () => unsub();
+  }, [id, navigate, addToast, editando, formEdit]);
 
   const handleEditChange = (e) => {
     const { name, value } = e.target;

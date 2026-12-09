@@ -161,7 +161,7 @@ export default function Taller() {
           <input
             type="text"
             className="form-input"
-            placeholder="Buscar por placa, modelo, técnico o motorista..."
+            placeholder="Buscar placa, modelo o técnico..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />

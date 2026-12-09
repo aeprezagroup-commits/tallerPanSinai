@@ -6,12 +6,9 @@ export const GRUPOS_MANTENIMIENTO = [
   { id: 'mantenimiento_20000', nombre: 'Servicio 20,000 km', km: 20000, resumen: 'Preventivo mayor: lista oficial del taller (29 actividades).' }
 ];
 
-// `requiereTexto` activa el campo "Describa el motivo / problema" y su
-// validación en NuevaOrden: sin él, las órdenes de FALLA se creaban sin
-// describir el problema (la consulta existía, pero la propiedad no).
 export const MOTIVOS_INGRESO = [
   { id: 'mantenimiento', label: 'Mantenimiento programado', modo: 'mantenimiento' },
-  { id: 'falla', label: 'Fallas o daños', modo: 'reparacion', requiereTexto: true }
+  { id: 'falla', label: 'Fallas o daños', modo: 'reparacion', requiereTexto: false }
 ];
 
 const TAREAS_5000 = [

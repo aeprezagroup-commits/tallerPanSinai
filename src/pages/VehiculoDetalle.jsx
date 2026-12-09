@@ -25,6 +25,7 @@ import {
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import IconoMascara from '../components/IconoMascara';
+import { archivoAJPEG } from '../utils/imagenUtils';
 import { reintentarLogo } from '../utils/logoSinai';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
 import CameraModal from '../components/CameraModal';
@@ -248,11 +249,22 @@ export default function VehiculoDetalle() {
   const procesarFoto = async (lado, archivo) => {
     if (!archivo || !lado) return;
 
+    let archivoJPEG;
+    try {
+      archivoJPEG = await archivoAJPEG(archivo);
+    } catch (err) {
+      console.error(err);
+      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
+      if (fotoInputRef.current) fotoInputRef.current.value = '';
+      ladoPendienteRef.current = '';
+      return;
+    }
+
     const etiqueta = LADOS_FICHA.find(l => l.key === lado)?.label || lado;
 
     let hash = '';
     try {
-      hash = await hashArchivo(archivo);
+      hash = await hashArchivo(archivoJPEG);
     } catch {
       hash = '';
     }
@@ -279,7 +291,7 @@ export default function VehiculoDetalle() {
 
     setActualizandoLado(lado);
     try {
-      const cambios = { [lado]: archivo };
+      const cambios = { [lado]: archivoJPEG };
       if (hash) cambios.hashes = { [lado]: hash };
       const res = await guardarFotosBase(vehiculo.placa, cambios, currentUser);
       setFotos(res?.registro || {});

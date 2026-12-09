@@ -352,9 +352,36 @@ export default function OrdenOperativa({ orden, todasLasOrdenes = [], mecanicos 
       addToast(AVISO_ESTADOS, 'warning');
       return;
     }
+    const restantes = (orden.actividades || []).filter(
+      (a) => a.estado !== 'finalizado' && a.id !== act.id
+    ).length;
+
     try {
       await finalizarActividad(orden.id, act.id, 'Actividad técnica completada a satisfacción');
-      addToast(`Actividad concluida: ${act.descripcion}`, 'success');
+      if (restantes === 0 && orden.estado !== 'finalizado' && orden.estado !== 'listo_entrega' && orden.estado !== 'entregado') {
+        const pasar = await confirm({
+          title: 'Trabajo de taller completado',
+          message: `Se han completado todas las tareas técnicas de la unidad ${orden.placa || ''}. ¿Desea pasar la orden a la siguiente fase (Finalizado / Listo para entrega)?`,
+          confirmText: 'Pasar a siguiente fase',
+          cancelText: 'Mantener en taller',
+          danger: false,
+          icon: <TbCircleCheck size={28} />
+        });
+        if (pasar) {
+          await finalizarTrabajo(orden.id, {
+            trabajoRealizado: orden.trabajoRealizado || 'Actividades técnicas completadas en taller.',
+            valeBodega: orden.valeBodega || '',
+            detalleRepuestos: orden.detalleRepuestos || '',
+            repuestos: orden.repuestos || [],
+            justificacionCierre: ''
+          });
+          addToast(`Trabajo completado en ${orden.placa || 'la unidad'}. Orden lista para la siguiente fase.`, 'success');
+        } else {
+          addToast('Todas las tareas quedaron concluidas. La orden permanece en taller para revisión.', 'info');
+        }
+      } else {
+        addToast(`Actividad concluida: ${act.descripcion}`, 'success');
+      }
     } catch (err) {
       console.error(err);
       addToast('Error al finalizar actividad: ' + err.message, 'error');

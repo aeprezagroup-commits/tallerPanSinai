@@ -70,8 +70,7 @@ export default function Ordenes() {
         setLoading(false);
       }
     );
-    // Refresca el selector de mecánicos al crearse/borrarse usuarios
-    // (antes quedaba desactualizado; Taller ya lo hacía).
+    // Refresca el selector de mecánicos al crearse/borrarse usuarios.
     const handleUsers = () => setMecanicos(obtenerMecanicosActivos());
     window.addEventListener('pan_sinai_users_updated', handleUsers);
     return () => {
@@ -85,6 +84,7 @@ export default function Ordenes() {
     const filtradas = listaBase.filter(o => {
       const busquedaNorm = busqueda.trim().toLowerCase();
       const busquedaDigitos = busqueda.replace(/\D/g, '');
+      const otDigitos = String(o.numeroOrden || '').replace(/\D/g, '');
       const matchBusqueda =
         !busqueda ||
         o.placa?.toLowerCase().includes(busquedaNorm) ||
@@ -95,7 +95,7 @@ export default function Ordenes() {
         o.mecanicoAsignado?.toLowerCase().includes(busquedaNorm) ||
         o.conductorEntrega?.toLowerCase().includes(busquedaNorm) ||
         formatoOT(o).toLowerCase().includes(busquedaNorm) ||
-        (busquedaDigitos && String(o.numeroOrden || '') === busquedaDigitos);
+        (busquedaDigitos && otDigitos.includes(busquedaDigitos));
 
       const matchEstado =
         filtroEstado === 'todos' ? true
@@ -104,7 +104,6 @@ export default function Ordenes() {
       const matchArea = filtroArea === 'Todas' || o.areaPrincipal === filtroArea;
       const matchMecanico = filtroMecanico === 'Todos'
         || o.mecanicoAsignado === filtroMecanico
-        || o.mecanicoReceptor === filtroMecanico
         || apoyosDeOrden(o).includes(filtroMecanico)
         || (o.actividades || []).some(a => a.mecanicoAsignado === filtroMecanico);
 
@@ -211,7 +210,7 @@ export default function Ordenes() {
           <input
             type="text"
             className="form-input"
-            placeholder="Buscar por placa, modelo, técnico o motorista..."
+            placeholder="Buscar placa, modelo o técnico..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />

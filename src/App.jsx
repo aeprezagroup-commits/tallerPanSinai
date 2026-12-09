@@ -48,8 +48,8 @@ export default function App() {
 
                 <Route element={<Layout />}>
                   <Route path="/nueva-orden" element={<ProtectedRoute allowedRoles={['admin', 'encargado', 'mecanico']}><NuevaOrden /></ProtectedRoute>} />
-                  <Route path="/ordenes" element={<Ordenes />} />
-                  <Route path="/ordenes/:id" element={<DetalleOrden />} />
+                  <Route path="/ordenes" element={<ProtectedRoute allowedRoles={['admin', 'encargado', 'mecanico']}><Ordenes /></ProtectedRoute>} />
+                  <Route path="/ordenes/:id" element={<ProtectedRoute allowedRoles={['admin', 'encargado', 'mecanico']}><DetalleOrden /></ProtectedRoute>} />
                   <Route
                     path="/taller"
                     element={
@@ -58,7 +58,7 @@ export default function App() {
                       </ProtectedRoute>
                     }
                   />
-                  <Route path="/salida" element={<Salida />} />
+                  <Route path="/salida" element={<ProtectedRoute allowedRoles={['admin', 'encargado', 'mecanico']}><Salida /></ProtectedRoute>} />
 
                   <Route
                     path="/inicio"

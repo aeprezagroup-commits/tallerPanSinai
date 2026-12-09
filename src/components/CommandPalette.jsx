@@ -180,7 +180,7 @@ export default function CommandPalette({ isOpen, onClose }) {
               ref={inputRef}
               type="text"
               className="command-palette-input"
-              placeholder="Buscar placas, conductores, órdenes de trabajo, módulos..."
+              placeholder="Buscar placas, órdenes o módulos..."
               value={query}
               onChange={e => {
                 setQuery(e.target.value);

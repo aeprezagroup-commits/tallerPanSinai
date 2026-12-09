@@ -320,18 +320,28 @@ export async function obtenerOrdenes() {
 export function escucharOrdenes(callback, onError) {
   if (isFirebaseConfigured && db) {
     const q = query(collection(db, ORDERS_COLLECTION), orderBy('fechaIngreso', 'desc'));
-    return onSnapshot(
+    let sesionActiva = true;
+    const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
+        if (!sesionActiva) return;
         const ordenes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         contarLectura(aproximarBytes(ordenes));
         callback(ordenes);
       },
       (err) => {
         console.warn('escucharOrdenes: error al escuchar las órdenes:', err);
+        if (!sesionActiva) return;
         if (typeof onError === 'function') onError(err);
+        // Fallback: si Firestore rechaza el acceso (reglas, red, permisos),
+        // se intenta leer el espejo local para no dejar la pantalla en loading eterno.
+        try {
+          const local = getLocalOrders();
+          if (local.length > 0) callback(local);
+        } catch { /* silent */ }
       }
     );
+    return () => { sesionActiva = false; unsubscribe(); };
   } else {
     const handler = () => {
       callback(getLocalOrders());
@@ -363,8 +373,54 @@ export async function obtenerOrden(id) {
   }
 }
 
+// Escucha en tiempo real una orden específica. Devuelve una función para
+// cancelar la suscripción. Usar en pantallas de detalle para que el usuario
+// vea los cambios de estado hechos por otros usuarios sin recargar.
+export function escucharOrdenIndividual(id, callback, onError) {
+  if (!isFirebaseConfigured || !db) {
+    const orden = obtenerOrden(id);
+    if (orden) callback(orden);
+    return () => {};
+  }
+  const docRef = doc(db, ORDERS_COLLECTION, id);
+  let sesionActiva = true;
+  const unsubscribe = onSnapshot(
+    docRef,
+    (snap) => {
+      if (!sesionActiva) return;
+      if (!snap.exists()) {
+        callback(null);
+        return;
+      }
+      callback({ id: snap.id, ...snap.data() });
+    },
+    (err) => {
+      if (!sesionActiva) return;
+      console.warn(`escucharOrdenIndividual(${id}): error:`, err?.message || err);
+      if (typeof onError === 'function') onError(err);
+      try {
+        const orden = obtenerOrden(id);
+        if (orden) callback(orden);
+      } catch { /* silent */ }
+    }
+  );
+  return () => { sesionActiva = false; unsubscribe(); };
+}
+
+// Campos que NUNCA se pueden actualizar con actualizarOrden (solo por caminos
+// autorizados: cambiarEstado, finalizarTrabajo, cerrarOrden, etc.). Esto
+// evita que un componente llame a updateDoc plano y salte las reglas de
+// transición de estado o sobrescriba el historial.
+const CAMPOS_BLOQUEADOS_ACTUALIZAR = ['estado', 'historialEstados', 'id', 'numeroOrden', 'creadoPor', 'fechaIngreso'];
+
 export async function actualizarOrden(id, datos) {
   const datosLimpios = { ...datos };
+  CAMPOS_BLOQUEADOS_ACTUALIZAR.forEach((campo) => {
+    if (campo in datosLimpios) {
+      delete datosLimpios[campo];
+      console.warn(`[ordenes] campo bloqueado omitido en actualizarOrden(${id}): ${campo}`);
+    }
+  });
   if (datosLimpios.placa !== undefined && datosLimpios.placa !== null) {
     datosLimpios.placa = normalizarPlaca(datosLimpios.placa);
   }
@@ -596,31 +652,10 @@ export async function finalizarActividad(ordenId, actividadId, notasFinales = ''
       };
     });
 
-    const todasFinalizadas = actividades.every(a => a.estado === 'finalizado');
-    const updates = {
+    return {
       actividades,
       tiempoRealMinutos: sumaMinutos
     };
-
-    if (todasFinalizadas) {
-      updates.estado = 'finalizado';
-      updates.trabajoEnCurso = false;
-      // Al cambiar el estado solo por finalizar actividades, la orden quedaba
-      // 'finalizada' sin rastro en el historial (a diferencia de finalizarTrabajo).
-      if (orden.estado !== 'finalizado') {
-        updates.historialEstados = [
-          ...(orden.historialEstados || []),
-          {
-            estado: 'finalizado',
-            fecha: new Date().toISOString(),
-            usuario: orden.mecanicoAsignado || 'Taller',
-            motivo: 'Todas las actividades de la orden fueron finalizadas'
-          }
-        ];
-      }
-    }
-
-    return updates;
   });
 }
 

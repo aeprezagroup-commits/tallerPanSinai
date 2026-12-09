@@ -233,33 +233,30 @@ export default function InspectionCertificateModal({ isOpen, onClose, orden }) {
           style={{ maxWidth: 840, width: '95vw', maxHeight: '94vh', display: 'flex', flexDirection: 'column' }}
           onClick={e => e.stopPropagation()}
         >
-          <div className="modal-header no-print">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <TbShieldCheck style={{ color: 'var(--color-accent)', fontSize: 20 }} />
-              <h3 className="modal-title">Acta de Taller e Inspección de Entrega</h3>
+          <div className="modal-header no-print cert-modal-header">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <TbShieldCheck style={{ color: 'var(--color-accent)', fontSize: 20, flexShrink: 0 }} />
+                <h3 className="modal-title" style={{ margin: 0 }}>Acta de Taller e Inspección de Entrega</h3>
+              </div>
+              <button type="button" className="modal-close" onClick={onClose} style={{ flexShrink: 0 }}>
+                <TbX />
+              </button>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-              <div style={{ display: 'flex', gap: 10 }}>
+            <div className="cert-modal-actions">
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary btn-sm" onClick={handlePrint}>
-                  <TbPrinter /> Imprimir Acta de Taller
+                  <TbPrinter /> Imprimir Acta
                 </button>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={handleGuardarPdf}>
-                  Guardar como PDF
-                </button>
-                <button type="button" className="modal-close" onClick={onClose}>
-                  <TbX />
+                  Guardar PDF
                 </button>
               </div>
-              {/* P3: la mayoría de los navegadores ofrece "Guardar como PDF"
-                  como destino en el mismo diálogo de impresión. Se indica aquí
-                  para los equipos donde la impresora instalada no muestra la
-                  hoja correctamente. */}
               <span
                 className="no-print"
-                style={{ fontSize: 11, color: 'var(--color-text-muted)', textAlign: 'right', maxWidth: 380 }}
+                style={{ fontSize: 11, color: 'var(--color-text-muted)', lineHeight: 1.35 }}
               >
-                Si la impresora instalada no muestra el acta, usa{' '}
-                <strong>«Guardar como PDF»</strong>.
+                Si la impresora instalada no muestra el acta, usa <strong>«Guardar PDF»</strong>.
               </span>
             </div>
           </div>

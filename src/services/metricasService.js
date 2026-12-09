@@ -131,6 +131,9 @@ export async function leerMetricas() {
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => {
     if (temporizador) { clearTimeout(temporizador); temporizador = null; }
+    // Intento de volcado al cerrar. beforeunload no espera promesas, pero se
+    // ejecuta de forma síncrona lo suficiente para la mayoría de los casos;
+    // si falla, el buffer se pierde (aceptable para métricas de uso).
     volcar();
   });
 }
