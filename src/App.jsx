@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link } from 'react-router-dom';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ToastProvider';
@@ -14,20 +15,25 @@ import ActualizadorVersion from './components/ActualizadorVersion';
 
 import Login from './pages/Login';
 import Inicio from './pages/Inicio';
-import Dashboard from './pages/Dashboard';
-import NuevaOrden from './pages/NuevaOrden';
-import Ordenes from './pages/Ordenes';
-import DetalleOrden from './pages/DetalleOrden';
-import Taller from './pages/Taller';
-import Historial from './pages/Historial';
-import Salida from './pages/Salida';
-import Admin from './pages/Admin';
-import Catalogos from './pages/Catalogos';
-import VehiculoDetalle from './pages/VehiculoDetalle';
-import AdminHub from './pages/AdminHub';
-import Gastos from './pages/Gastos';
-import VehicleStatus from './pages/VehicleStatus';
-import SuperAdmin from './pages/SuperAdmin';
+
+// Carga diferida por ruta: sólo Login e Inicio viajan en el bundle inicial;
+// el resto de las pantallas se descarga bajo demanda al navegar. Con esto el
+// chunk principal baja de ~851 kB a lo indispensable del arranque (el resto
+// queda cacheado de forma inmutable tras la primera visita).
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const NuevaOrden = lazy(() => import('./pages/NuevaOrden'));
+const Ordenes = lazy(() => import('./pages/Ordenes'));
+const DetalleOrden = lazy(() => import('./pages/DetalleOrden'));
+const Taller = lazy(() => import('./pages/Taller'));
+const Historial = lazy(() => import('./pages/Historial'));
+const Salida = lazy(() => import('./pages/Salida'));
+const Admin = lazy(() => import('./pages/Admin'));
+const Catalogos = lazy(() => import('./pages/Catalogos'));
+const VehiculoDetalle = lazy(() => import('./pages/VehiculoDetalle'));
+const AdminHub = lazy(() => import('./pages/AdminHub'));
+const Gastos = lazy(() => import('./pages/Gastos'));
+const VehicleStatus = lazy(() => import('./pages/VehicleStatus'));
+const SuperAdmin = lazy(() => import('./pages/SuperAdmin'));
 
 export default function App() {
   return (

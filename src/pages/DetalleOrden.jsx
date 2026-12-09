@@ -24,7 +24,7 @@ import { puedeVerOrden, puedeModificarOrden, ordenCompleta, puedeReactivarOrden,
 import { obtenerMecanicosActivos } from '../services/usuariosService';
 import { DEPARTAMENTOS_EL_SALVADOR, obtenerRutasPorDepartamento, ANIOS_VEHICULO, opcionesCatalogo } from '../services/vehiculosService';
 import { opcionesArea } from '../constants/areas';
-import { formatearDinero, formatearMiles, formatoKmEntrada, soloDigitos, filtrarVIN, validarVIN, soloDinero } from '../utils/formato';
+import { formatearDinero, formatearMiles, formatoKmEntrada, soloDigitos, filtrarVIN, validarVIN, soloDinero, filtrarTexto, filtrarAlfanumerico } from '../utils/formato';
 import StatusBadge from '../components/StatusBadge';
 import InspectionCertificateModal from '../components/InspectionCertificateModal';
 import FinalizacionOrdenModal from '../components/FinalizacionOrdenModal';
@@ -456,7 +456,10 @@ export default function DetalleOrden() {
       });
       addToast('Orden actualizada exitosamente', 'success');
       setEditando(false);
-      cargarOrden();
+      // Sin cargarOrden(): la orden ya se refresca sola por el listener en
+      // tiempo real (escucharOrdenIndividual). Llamar a una función
+      // inexistente aquí lanzaba ReferenceError y el catch mostraba
+      // "Error al actualizar" aunque el guardado había sido exitoso.
     } catch (err) {
       console.error(err);
       addToast('Error al actualizar', 'error');
@@ -500,7 +503,6 @@ export default function DetalleOrden() {
       const textoFinal = nombreEtiqueta || nuevoEstado.replace(/_/g, ' ');
       addToast(`Transición completada: Orden en estado "${textoFinal}"`, 'success');
       setModalTransicion(prev => ({ ...prev, abierto: false, guardando: false }));
-      cargarOrden();
     } catch (err) {
       console.error(err);
       addToast('Error al cambiar estado: ' + err.message, 'error');
@@ -519,7 +521,6 @@ export default function DetalleOrden() {
       await finalizarTrabajo(id, Number(orden.tiempoRealMinutos) || 0, detalle);
       setIsFinalizacionOpen(false);
       addToast('Orden de trabajo finalizada y lista para entrega.', 'success');
-      cargarOrden();
     } catch (err) {
       console.error(err);
       addToast('Error al finalizar: ' + err.message, 'error');
@@ -534,7 +535,6 @@ export default function DetalleOrden() {
       await reactivarOrden(id, currentUser?.nombre || 'Taller', justificacion);
       setIsReactivarOpen(false);
       addToast('OT reactivada: la unidad volvió a En Proceso.', 'success');
-      cargarOrden();
     } catch (err) {
       console.error(err);
       addToast('Error al reactivar: ' + err.message, 'error');
@@ -630,7 +630,6 @@ export default function DetalleOrden() {
         addToast('Actividad actualizada correctamente', 'success');
       }
       setModalActividad(prev => ({ ...prev, abierto: false, guardando: false }));
-      cargarOrden();
     } catch (err) {
       console.error(err);
       addToast('Error al guardar la actividad: ' + err.message, 'error');

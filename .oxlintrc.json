@@ -1,8 +1,33 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "oxc"],
+  // IMPORTANTE: la regla no-undef está DESACTIVADA por defecto en oxlint.
+  // Sin ella, referencias a funciones inexistentes (p. ej. una llamada a
+  // cargarOrden() que no se definió) compilan sin advertencia y fallan en
+  // tiempo de ejecución. Se activa aquí de forma permanente.
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "globals": {
+    // Defines inyectados por Vite (ver vite.config.js > define).
+    "__APP_VERSION__": "readonly",
+    "__BUILD_DATE__": "readonly",
+    "__GIT_SHA__": "readonly"
+  },
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "no-undef": "error"
+  },
+  "overrides": [
+    {
+      // Los scripts de mantenimiento corren en Node, no en el navegador.
+      "files": ["scripts/**/*.mjs"],
+      "env": {
+        "browser": false,
+        "node": true
+      }
+    }
+  ]
 }

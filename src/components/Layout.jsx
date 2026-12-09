@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, memo } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { Outlet, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import {
   TbPanelLeftClose,
@@ -17,9 +17,41 @@ import { VERSION_TEXT } from '../version';
 import CommandPalette from './CommandPalette';
 import Sidebar from './Sidebar';
 
-const OutletMemo = memo(Outlet);
-
 const ANIO_ACTUAL = new Date().getFullYear();
+
+// Fallback de la carga diferida: mismo lenguaje visual que PantallaCarga
+// (AuthProvider) para que la transición se sienta parte del sistema.
+function CargandoRuta() {
+  return (
+    <div
+      className="animate-fade-in"
+      style={{
+        minHeight: '50vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
+        color: 'var(--color-text-muted)',
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: 12,
+        letterSpacing: '0.16em',
+      }}
+    >
+      <span
+        style={{
+          width: 26,
+          height: 26,
+          border: '2px solid var(--color-border)',
+          borderTopColor: 'var(--color-accent)',
+          borderRadius: '50%',
+          animation: 'spin 0.8s linear infinite',
+        }}
+      />
+      CARGANDO…
+    </div>
+  );
+}
 
 
 export default function Layout() {
@@ -60,9 +92,9 @@ export default function Layout() {
       icon: <TbLogout size={28} />
     });
     if (salir) {
-      logout();
+      await logout();
       addToast('Sesión finalizada correctamente. ¡Hasta pronto!', 'info');
-      navigate('/');
+      navigate('/', { replace: true });
     }
   }, [confirm, currentUser, logout, addToast, navigate]);
 
@@ -236,7 +268,12 @@ export default function Layout() {
 
         <div className="page-body-container">
           <div key={location.pathname} className="route-transition-wrapper">
-            <OutletMemo />
+            {/* El Suspense vive AQUÍ y no en App.jsx: al envolver sólo el
+                Outlet, el sidebar y el topbar siguen montados mientras se
+                descarga el chunk de la ruta y el menú nunca parpadea. */}
+            <Suspense fallback={<CargandoRuta />}>
+              <Outlet />
+            </Suspense>
           </div>
         </div>
 

@@ -95,7 +95,7 @@ export default function useDatosSinGuardar(activo, confirmar, mensaje) {
     try {
       if (!window.history.state?.__protegidoSalida) {
         window.history.pushState(
-          { ...(window.history.state || {}), __protegidoSalida: true },
+          { ...window.history.state, __protegidoSalida: true },
           '',
           window.location.href
         );

@@ -43,6 +43,13 @@ export default defineConfig({
     __GIT_SHA__: JSON.stringify(obtenerGit())
   },
   build: {
+    // AVISO DE CHUNKS GRANDES: tras dividir las rutas con React.lazy, los
+    // únicos chunks que superan este límite son los decodificadores HEIC
+    // (heic-to ~3.2 MB y heic2any ~1.35 MB). Ambos se importan de forma
+    // DINÁMICA en src/utils/imagenUtils.js, así que sólo se descargan cuando
+    // un usuario sube una foto HEIC; no afectan la carga inicial. No subir
+    // este límite: así se sigue detectando cualquier regresión del código
+    // propio de la aplicación.
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
       output: {
