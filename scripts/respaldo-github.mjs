@@ -20,7 +20,19 @@ async function obtenerTokenRespaldo() {
   if (tokenRespaldo) return tokenRespaldo;
   const email = process.env.FIREBASE_AUTH_EMAIL;
   const password = process.env.FIREBASE_AUTH_PASSWORD;
-  if (!email || !password) return null;
+
+  // Desde la Fase 2 las reglas exigen request.auth, así que SIN credenciales
+  // la lectura siempre devuelve 403. Antes se devolvía null en silencio y el
+  // error real aparecía como "Firestore respondió 403", que apuntaba a las
+  // reglas y no a la causa: faltaban los secretos.
+  if (!email || !password) {
+    throw new Error(
+      'Faltan credenciales de respaldo: define los secretos de GitHub ' +
+        'FIREBASE_AUTH_EMAIL y FIREBASE_AUTH_PASSWORD (Settings → Secrets and ' +
+        'variables → Actions). Sin ellos Firestore responde 403 porque las ' +
+        'reglas exigen sesión autenticada.'
+    );
+  }
 
   const res = await fetch(
     `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`,

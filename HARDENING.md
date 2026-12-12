@@ -17,8 +17,14 @@
 La superficie de ataque está **sólida en el plano técnico**: control de acceso por
 defecto denegado en las dos bases de datos, autenticación con bloqueo por fuerza bruta,
 política de contraseñas, cabeceras de seguridad completas y **Content-Security-Policy
-enforceado**. El endurecimiento de esta iteración cerró las tres brechas técnicas
+enforceado**. El endurecimiento de esta iteración cerró las cinco brechas técnicas
 abiertas que se habían identificado.
+
+> 🚨 **Hallazgo durante la verificación:** el **respaldo automático de fotos nunca ha
+> funcionado** — sus dos ejecuciones programadas (16 nov y 1 dic 2026) fallaron porque
+> faltan los secretos de autenticación en GitHub, y aunque funcionara, `.gitignore`
+> impediría commitear las fotos. Es la brecha **B-03** (prioridad alta) y requiere una
+> decisión del usuario: crear los secretos y definir dónde se versionan las fotos.
 
 | Dimensión | Estado | Comentario |
 |---|---|---|
@@ -30,7 +36,7 @@ abiertas que se habían identificado.
 | Terceros / fuga de datos | ✅ Cerrado en esta iteración | QR local; sin salidas a servicios externos |
 | Gestión de cambios | ✅ Cerrado en esta iteración | **CI** en cada push/PR: lint + build + audit |
 | Monitoreo y respuesta | ⚠️ Parcial | Bitácora local; sin centralización ni alertas |
-| BCP / recuperación | ⚠️ Parcial | Respaldo automático; **sin prueba de restauración** |
+| BCP / recuperación | ❌ | Respaldo programado **caído desde su creación** (secretos ausentes) → **B-03** |
 | Documentación ISMS | ❌ No iniciado | Fuera del alcance acordado |
 
 **Nivel de madurez técnico estimado: alto.** Se cerraron las cinco brechas técnicas
@@ -251,13 +257,18 @@ discrepantes.
 
 ### 3.7 Disponibilidad y respaldo
 
-| Control | Evidencia |
-|---|---|
-| **Respaldo automático de fotos** a repo dedicado | `.github/workflows/respaldo-fotos.yml:16-19` — cron `0 7 1,16 * *` (1 y 16 de cada mes) + `workflow_dispatch` |
-| Credenciales del respaldo en **GitHub Secrets** | `FIREBASE_AUTH_EMAIL` / `FIREBASE_AUTH_PASSWORD` |
-| Concurrencia y timeout del job | `respaldo-fotos.yml:24-26,32` |
-| Manifiesto de respaldo versionado (sin datos sensibles) | `.respaldo-manifiesto.json` — sólo contadores |
-| Espejo local de datos como respaldo degradado | `src/firebase/repositorio.js` |
+> ⚠️ **Hallazgo de esta iteración:** el workflow de respaldo **no ha funcionado nunca**
+> en su forma actual (ambas ejecuciones programadas, 16 nov y 1 dic 2026, fallaron en
+> el paso de descarga). Ver **B-03**. La tabla siguiente documenta el *diseño* del
+> control, no su efectividad verificada.
+
+| Control | Evidencia | Estado |
+|---|---|---|
+| **Respaldo automático de fotos** | `.github/workflows/respaldo-fotos.yml:16-19` — cron `0 7 1,16 * *` (1 y 16 de cada mes) + `workflow_dispatch` | ⚠️ Diseñado; **falla en ejecución** → B-03 |
+| Credenciales del respaldo en **GitHub Secrets** | `FIREBASE_AUTH_EMAIL` / `FIREBASE_AUTH_PASSWORD` | ❌ Ausentes → B-03 |
+| Concurrencia y timeout del job | `respaldo-fotos.yml:24-26,32` | ✅ Configurado |
+| Manifiesto de respaldo versionado (sin datos sensibles) | `.respaldo-manifiesto.json` — sólo contadores | ✅ Versionado (aunque sin datos: 0 fotos) |
+| Espejo local de datos como respaldo degradado | `src/firebase/repositorio.js` | ✅ Preexistente |
 
 ### 3.8 Trazabilidad
 
@@ -288,9 +299,9 @@ discrepantes.
 | **CC6.8** | Prevención/detección de malware | ⚠️ Parcial | Sin endpoint antivirus gestionable (app web) → **B-06** |
 | **CC7.0–CC7.2** | Operaciones, desviaciones de configuración, monitoreo | ⚠️ Parcial | `ErrorBoundary`, lint estricto, bitácora; **sin monitoreo central** → **B-05** |
 | **CC7.3** | Respuesta a incidentes | ❌ No implementado | Sin plan de respuesta ni clasificación → **B-01** |
-| **CC7.4** | Recuperación | ⚠️ Parcial | Respaldo automático; **sin prueba de restauración** → **B-03** |
+| **CC7.4** | Recuperación | ❌ | El respaldo de fotos **no ha funcionado nunca** (secretos ausentes) → **B-03** |
 | **CC8.1** | Autorización y aprobación de cambios | ✅ Implementado | Historial Git + **CI en cada push/PR** (`.github/workflows/validacion.yml`); despliegue manual deliberado → §2.5 |
-| **CC9.1** | Mitigación de riesgos de interrupción | ⚠️ Parcial | Respaldo existe; **sin BCP/RTO/RPO definidos** → **B-03** |
+| **CC9.1** | Mitigación de riesgos de interrupción | ❌ | Respaldo programado **caído desde su creación** → **B-03** |
 | **CC9.2** | Riesgo de terceros (proveedores) | ✅ Implementado | **Cero salidas a terceros**: el QR se genera localmente (§2.4). Firebase/Google Cloud y GitHub quedan como únicos proveedores |
 
 ---
@@ -362,7 +373,7 @@ discrepantes.
 | A.8.10 | Eliminación de información | ✅ | Borrado condicionado en `storage.rules:45,56` |
 | A.8.11 | Enmascareo de datos | ✅ | `sinPassword`, `emailEnmascarado` (§2.3) |
 | A.8.12 | Prevención de fugas de datos | ⚠️ | CSP reduce superficie; sin DLP → **B-05** |
-| A.8.13 | Copias de seguridad de información | ⚠️ | Automático, **sin prueba** → **B-03** |
+| A.8.13 | Copias de seguridad de información | ❌ | Respaldo programado **nunca ha funcionado** (secretos ausentes) → **B-03** |
 | A.8.14 | Redundancia de procesamiento | ⚠️ | Infraestructura Firebase; sin estrategia documentada → **B-03** |
 | A.8.15 | Registro (logging) | ⚠️ | Bitácora + consola; sin centralización → **B-05** |
 | A.8.16 | Monitoreo de actividades | ⚠️ | → **B-05** |
@@ -387,8 +398,8 @@ discrepantes.
 ## 6. Brechas identificadas
 
 > **Estado:** 2 de 8 cerradas en esta iteración — **B-02** (CI) y **B-04** (terceros,
-> parcial). Quedan 1 alta (**B-01**, organizacional), 2 medias (**B-03**, **B-05**) y
-> 3 bajas/aceptadas (**B-06**, **B-07**, **B-08**).
+> parcial). Quedan 2 altas (**B-01** organizacional, **B-03** respaldo caído), 1 media
+> (**B-05**) y 3 bajas/aceptadas (**B-06**, **B-07**, **B-08**).
 
 ### Prioridad ALTA
 
@@ -410,11 +421,33 @@ build → `npm audit --audit-level=high` en push y PR a `main` (§2.5). Validado
 
 ### Prioridad MEDIA
 
-**B-03 · Sin prueba de restauración de respaldos** *(operativo)*
-El respaldo automático está en marcha, pero **no se ha verificado que una restauración
-sea posible**. Un respaldo no probado no es un control de recuperación efectivo.
+**B-03 · El respaldo de fotos nunca ha funcionado** ⬆️ **PRIORIDAD ALTA** *(operativo)*
+El workflow `.github/workflows/respaldo-fotos.yml` se creó el **11 nov 2026** y sus
+**dos únicas ejecuciones programadas (16 nov y 1 dic 2026) han fallado** — nunca ha
+guardado una foto. Tres defectos, en orden de bloqueo:
+
+1. **Credenciales ausentes** — los secretos `FIREBASE_AUTH_EMAIL` /
+   `FIREBASE_AUTH_PASSWORD` no están definidos en GitHub. Desde la Fase 2 las reglas
+   exigen `request.auth`, así que el script recibe **403 de Firestore** y el paso
+   *"Descargar las fotos desde Firestore"* falla. (Corregido en esta iteración: el
+   script ahora lanza un error accionable que nombra los secretos faltantes, en vez
+   del 403 engañoso — `scripts/respaldo-github.mjs`.)
+2. **Las fotos no se commitearían aunque la descarga funcionara** — `.gitignore`
+   excluye `fotos/` y el workflow hace `git add -A`: sólo se guardaría el manifiesto
+   (0 fotos). Contradice el propio comentario del workflow ("repo de respaldo
+   dedicado"), pero **sólo existe un remoto** (`tallerPanSinai`).
+3. **URLs `http` legadas** caen en `pendientes` sin descargarse.
+
+El origen de datos **sí es correcto**: las fotos viven como DataURL en Firestore
+(`MODO_ALMACEN_FOTOS='firestore'`, `src/firebase/fotosConfig.js:2`), que es exactamente
+lo que el script lee. No hay datos en Firebase Storage que se estén perdiendo aquí.
 *Referencias:* CC7.4, CC9.1 · A.5.29, A.5.30, A.8.13, A.8.14
-*Acción:* ejecutar y documentar al menos una restauración completa; fijar RTO y RPO.
+*Acción (requiere decisión del usuario):* **(a)** crear los 2 secretos en GitHub
+(Settings → Secrets and variables → Actions) y disparar `workflow_dispatch` para
+probar; **(b)** decidir si las fotos se versionan en este repo (quitar `fotos/` de
+`.gitignore`) o en un repo de respaldo dedicado (añadir remoto + workflow apuntando
+a él); **(c)** tras una descarga exitosa, ejecutar y documentar una restauración
+completa y fijar RTO/RPO.
 
 **B-04 · Terceros sin evaluación** ⚠️ **PARCIALMENTE CERRADA en esta iteración**
 *Era:* la placa de los vehículos se enviaba a **`api.qrserver.com`** —servicio externo
@@ -461,7 +494,7 @@ aceptado.**
 |---|---|---|---|---|---|
 | 1 | Añadir workflow de CI: `lint` + `build` + `npm audit --audit-level=high` en push/PR | **B-02** | ✅ Hecho (§2.5) | Bajo | Dirección técnica |
 | 2 | Sustituir `api.qrserver.com` por generación local de QR | **B-04** | ✅ Hecho (§2.4) | Medio | Dirección técnica |
-| 3 | Ejecutar y documentar una restauración completa de respaldos; fijar RTO/RPO | **B-03** | ⬜ Pendiente | Medio | Operaciones |
+| 3 | **Configurar los secretos del respaldo** (`FIREBASE_AUTH_EMAIL`/`FIREBASE_AUTH_PASSWORD`), probar con `workflow_dispatch`, decidir destino de `fotos/` y documentar una restauración completa + RTO/RPO | **B-03** | ⬜ Pendiente (decisión del usuario) | Medio | Operaciones |
 | 4 | Exportar bitácora y logs a destino externo con retención y alertas | **B-05** | ⬜ Pendiente | Medio | Operaciones |
 | 5 | Redactar política de seguridad, análisis de riesgos y SoA | **B-01** | ⬜ Pendiente | Alto | Dirección |
 | 6 | Plan de respuesta a incidentes y matriz de clasificación | **B-01** | ⬜ Pendiente | Medio | Dirección |
