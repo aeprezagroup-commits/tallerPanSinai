@@ -18,8 +18,10 @@ const COLECCION_ORDENES = 'ordenes_trabajo';
 let tokenRespaldo = null;
 async function obtenerTokenRespaldo() {
   if (tokenRespaldo) return tokenRespaldo;
-  const email = process.env.FIREBASE_AUTH_EMAIL;
-  const password = process.env.FIREBASE_AUTH_PASSWORD;
+  // trim(): al pegar secretos es fácil arrastrar un espacio o salto de línea
+  // final, que Firebase rechaza como INVALID_LOGIN_CREDENTIALS.
+  const email = (process.env.FIREBASE_AUTH_EMAIL || '').trim();
+  const password = (process.env.FIREBASE_AUTH_PASSWORD || '').trim();
 
   // Desde la Fase 2 las reglas exigen request.auth, así que SIN credenciales
   // la lectura siempre devuelve 403. Antes se devolvía null en silencio y el
@@ -43,8 +45,14 @@ async function obtenerTokenRespaldo() {
     }
   );
   if (!res.ok) {
+    const cuerpo = await res.text();
+    const pista = cuerpo.includes('INVALID_LOGIN_CREDENTIALS')
+      ? '\nPista: el par correo/contraseña no lo valida Firebase. Comprueba que (1) la cuenta exista en ' +
+        'Authentication → Users con email/password habilitado (no sólo Google), (2) el secreto no tenga ' +
+        'espacios ni saltos de línea, y (3) la cuenta sea la de tallerpansinaisv.'
+      : '';
     throw new Error(
-      `Firebase Auth respondió ${res.status} al abrir la sesión de respaldo: ${await res.text()}`
+      `Firebase Auth respondió ${res.status} al abrir la sesión de respaldo: ${cuerpo}${pista}`
     );
   }
   const cuerpo = await res.json();
