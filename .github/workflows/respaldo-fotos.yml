@@ -33,14 +33,14 @@ jobs:
 
     steps:
       - name: Descargar el repositorio (con historial)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Configurar Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Descargar las fotos desde Firestore
         env:
@@ -49,7 +49,19 @@ jobs:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_AUTH_EMAIL: ${{ secrets.FIREBASE_AUTH_EMAIL }}
           FIREBASE_AUTH_PASSWORD: ${{ secrets.FIREBASE_AUTH_PASSWORD }}
-        run: node scripts/respaldo-github.mjs
+        # El log completo sólo es visible para admins del repo, así que un
+        # fallo allí era indiagnóstico desde fuera (B-03). Se vuelca el error
+        # como ANNOTATION, que sí es legible públicamente vía la API y aparece
+        # en el panel "Annotations" de la ejecución.
+        run: |
+          set +e
+          node scripts/respaldo-github.mjs 2>&1 | tee "$RUNNER_TEMP/respaldo.log"
+          codigo=${PIPESTATUS[0]}
+          if [ "$codigo" -ne 0 ]; then
+            detalle=$(tail -n 25 "$RUNNER_TEMP/respaldo.log" | tr -d '\r' | tr '\n' ' ')
+            echo "::error title=Respaldo falló::${detalle}"
+            exit "$codigo"
+          fi
 
       - name: Guardar el respaldo en el repositorio
         run: |
