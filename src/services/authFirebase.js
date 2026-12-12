@@ -14,6 +14,17 @@ import { registrarUidFirebase } from './usuariosService';
 
 export const PASSWORD_MINIMA_AUTH = 6;
 
+// Enmascara el correo para los avisos de consola: el detalle de diagnóstico
+// se conserva, pero no queda el PII completo expuesto en logs (SOC 2 CC6.1 /
+// ISO 27001 A.8.12 — manejo de información).
+function emailEnmascarado(correo) {
+  const texto = String(correo ?? '');
+  const [base = '', dominio = ''] = texto.split('@');
+  if (!dominio) return texto;
+  const visible = base.slice(0, Math.min(2, base.length));
+  return `${visible}${'*'.repeat(Math.max(base.length - visible.length, 1))}@${dominio}`;
+}
+
 let cola = Promise.resolve();
 function enCola(tarea) {
   const resultado = cola.then(tarea, tarea);
@@ -116,7 +127,7 @@ export async function abrirSesionFirebase(usuario, password, { permitirCreacion 
       return { uid: null, email, origen: 'sin-cuenta', error: 'auth/weak-password' };
     }
     console.warn(
-      `[auth] ${usuario?.nombre || email}: la contraseña tiene ${clave.length} caracteres ` +
+      `[auth] ${emailEnmascarado(usuario?.nombre || email)}: la contraseña tiene ${clave.length} caracteres ` +
       `y Firebase Auth exige ${PASSWORD_MINIMA_AUTH}. La aplicación sigue abriendo la sesión ` +
       'normalmente; sube la contraseña en Administración → Personal para poder migrarla.'
     );
@@ -222,7 +233,7 @@ async function abrirSesionRespaldo(email, clave) {
     }
     try {
       const cred = await createUserWithEmailAndPassword(auth, respaldo, clave);
-      console.warn(`[auth] ${email} conservaba una contraseña antigua; sesión abierta con ${respaldo}`);
+      console.warn(`[auth] ${emailEnmascarado(email)} conservaba una contraseña antigua; sesión abierta con ${emailEnmascarado(respaldo)}`);
       return { uid: cred.user.uid, email: respaldo, origen: 'creada' };
     } catch (e) {
       const codigo = e?.code || '';
@@ -232,7 +243,7 @@ async function abrirSesionRespaldo(email, clave) {
       }
     }
   }
-  console.warn('[auth] las identidades de respaldo están ocupadas con otra contraseña:', email);
+  console.warn('[auth] las identidades de respaldo están ocupadas con otra contraseña:', emailEnmascarado(email));
   return { uid: null, email, origen: 'sin-migrar', error: 'auth/email-already-in-use' };
 }
 
