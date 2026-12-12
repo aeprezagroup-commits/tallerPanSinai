@@ -44,6 +44,7 @@ import ModalPortal from '../components/ModalPortal';
 import ResumenErrores from '../components/ResumenErrores';
 import IconoMascara from '../components/IconoMascara';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
+import { generarQrDataURL } from '../utils/qr';
 
 const CARGOS_SISTEMA = [
   'Mecánico General',
@@ -66,6 +67,10 @@ export default function Admin({ seccion = 'personal' }) {
   const [busquedaVehiculo, setBusquedaVehiculo] = useState('');
   const [busquedaUsuario, setBusquedaUsuario] = useState('');
   const [qrModalVehiculo, setQrModalVehiculo] = useState(null);
+  // QR generado localmente: la placa no sale del navegador (antes se enviaba
+  // a api.qrserver.com, un tercero sin acuerdo de confidencialidad).
+  const [qrImagen, setQrImagen] = useState(null);
+  const [qrError, setQrError] = useState('');
   const fileInputRef = useRef(null);
   const { addToast, confirm } = useToast();
   const { currentUser } = useAuth();
@@ -201,6 +206,29 @@ export default function Admin({ seccion = 'personal' }) {
       window.removeEventListener('pan_sinai_vehicles_updated', handleVehiclesUpdate);
     };
   }, []);
+
+  // Genera el QR en el propio navegador al abrir el modal. El import es
+  // dinámico: qrcode-generator sólo se descarga en el momento en que se pide
+  // un código, así que no pesa en la carga inicial de Administración.
+  // El limpiado se hace en el evento de apertura (abrirQr) para no encadenar
+  // renders desde dentro del efecto.
+  useEffect(() => {
+    if (!qrModalVehiculo) return undefined;
+    let vivo = true;
+    generarQrDataURL(`PANSINAI:${qrModalVehiculo.placa || ''}`)
+      .then((url) => { if (vivo) setQrImagen(url); })
+      .catch((err) => {
+        console.warn('No se pudo generar el código QR:', err);
+        if (vivo) setQrError('No se pudo generar el código QR. Inténtelo de nuevo.');
+      });
+    return () => { vivo = false; };
+  }, [qrModalVehiculo]);
+
+  const abrirQr = (vehiculo) => {
+    setQrImagen(null);
+    setQrError('');
+    setQrModalVehiculo(vehiculo);
+  };
 
   const toggleRuta = (ruta) => {
     setNuevoUsuario(prev => {
@@ -1435,7 +1463,7 @@ export default function Admin({ seccion = 'personal' }) {
                         <button
                           type="button"
                           className="btn btn-sm btn-secondary"
-                          onClick={() => setQrModalVehiculo(v)}
+                          onClick={() => abrirQr(v)}
                           title="Generar e imprimir código QR para unidad"
                           style={{ padding: '3px 8px', fontSize: 11 }}
                         >
@@ -1576,11 +1604,26 @@ export default function Admin({ seccion = 'personal' }) {
                   boxShadow: 'var(--shadow-md)',
                   marginBottom: 20
                 }}>
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent('PANSINAI:' + qrModalVehiculo.placa)}`}
-                    alt={`QR de ${qrModalVehiculo.placa}`}
-                    style={{ width: 180, height: 180, display: 'block' }}
-                  />
+                  {qrImagen ? (
+                    <img
+                      src={qrImagen}
+                      alt={`QR de ${qrModalVehiculo.placa}`}
+                      style={{ width: 180, height: 180, display: 'block' }}
+                    />
+                  ) : (
+                    <div style={{
+                      width: 180,
+                      height: 180,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--color-text-muted)',
+                      fontSize: 12,
+                      margin: '0 auto'
+                    }}>
+                      {qrError || 'Generando código…'}
+                    </div>
+                  )}
                 </div>
 
                 <p style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 20 }}>
