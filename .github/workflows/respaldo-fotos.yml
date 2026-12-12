@@ -55,6 +55,13 @@ jobs:
         # en el panel "Annotations" de la ejecución.
         run: |
           set +e
+          # Diagnóstico enmascarado de los secretos: si Firebase rechaza el par,
+          # aquí se ve si el valor guardado tiene caracteres ocultos (espacio,
+          # salto de línea, punto final…) sin exponer el correo en el repo.
+          email="${FIREBASE_AUTH_EMAIL:-}"
+          fin_hex=$(printf '%s' "${email: -8}" | od -An -tx1 | tr -d ' \n')
+          echo "::notice title=Secreto FIREBASE_AUTH_EMAIL::largo=${#email} · últimos 8 bytes (hex)=${fin_hex}"
+          echo "::notice title=Secreto FIREBASE_AUTH_PASSWORD::largo=${#FIREBASE_AUTH_PASSWORD}"
           node scripts/respaldo-github.mjs 2>&1 | tee "$RUNNER_TEMP/respaldo.log"
           codigo=${PIPESTATUS[0]}
           if [ "$codigo" -ne 0 ]; then
