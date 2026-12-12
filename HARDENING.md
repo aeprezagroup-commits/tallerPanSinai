@@ -23,8 +23,9 @@ abiertas que se habían identificado.
 > 🚨 **Hallazgo durante la verificación:** el **respaldo automático de fotos nunca ha
 > funcionado** — sus dos ejecuciones programadas (16 nov y 1 dic 2026) fallaron porque
 > faltan los secretos de autenticación en GitHub, y aunque funcionara, `.gitignore`
-> impediría commitear las fotos. Es la brecha **B-03** (prioridad alta) y requiere una
-> decisión del usuario: crear los secretos y definir dónde se versionan las fotos.
+> impediría commitear las fotos. Es la brecha **B-03** (prioridad alta): el destino de
+> las fotos quedó resuelto (este repo), **falta crear los 2 secretos y probar el
+> respaldo**.
 
 | Dimensión | Estado | Comentario |
 |---|---|---|
@@ -433,21 +434,22 @@ guardado una foto. Tres defectos, en orden de bloqueo:
    script ahora lanza un error accionable que nombra los secretos faltantes, en vez
    del 403 engañoso — `scripts/respaldo-github.mjs`.)
 2. **Las fotos no se commitearían aunque la descarga funcionara** — `.gitignore`
-   excluye `fotos/` y el workflow hace `git add -A`: sólo se guardaría el manifiesto
-   (0 fotos). Contradice el propio comentario del workflow ("repo de respaldo
-   dedicado"), pero **sólo existe un remoto** (`tallerPanSinai`).
+   excluía `fotos/` y el workflow hace `git add -A`: sólo se habría guardado el
+   manifiesto (0 fotos). Contradecía el propio comentario del workflow ("repo de
+   respaldo dedicado"), pero **sólo existe un remoto** (`tallerPanSinai`).
+   **✅ Corregido en esta iteración:** `fotos/` salió de `.gitignore` por decisión
+   del usuario — las fotos se versionan en este mismo repo.
 3. **URLs `http` legadas** caen en `pendientes` sin descargarse.
 
 El origen de datos **sí es correcto**: las fotos viven como DataURL en Firestore
 (`MODO_ALMACEN_FOTOS='firestore'`, `src/firebase/fotosConfig.js:2`), que es exactamente
 lo que el script lee. No hay datos en Firebase Storage que se estén perdiendo aquí.
 *Referencias:* CC7.4, CC9.1 · A.5.29, A.5.30, A.8.13, A.8.14
-*Acción (requiere decisión del usuario):* **(a)** crear los 2 secretos en GitHub
+*Acción (requiere acción del usuario):* **(a)** crear los 2 secretos en GitHub
 (Settings → Secrets and variables → Actions) y disparar `workflow_dispatch` para
-probar; **(b)** decidir si las fotos se versionan en este repo (quitar `fotos/` de
-`.gitignore`) o en un repo de respaldo dedicado (añadir remoto + workflow apuntando
-a él); **(c)** tras una descarga exitosa, ejecutar y documentar una restauración
-completa y fijar RTO/RPO.
+probar — **✅ (b) resuelto:** las fotos se versionan en este repo (`fotos/` fuera de
+`.gitignore`); **(c)** tras una descarga exitosa, ejecutar y documentar una
+restauración completa y fijar RTO/RPO.
 
 **B-04 · Terceros sin evaluación** ⚠️ **PARCIALMENTE CERRADA en esta iteración**
 *Era:* la placa de los vehículos se enviaba a **`api.qrserver.com`** —servicio externo
@@ -494,7 +496,7 @@ aceptado.**
 |---|---|---|---|---|---|
 | 1 | Añadir workflow de CI: `lint` + `build` + `npm audit --audit-level=high` en push/PR | **B-02** | ✅ Hecho (§2.5) | Bajo | Dirección técnica |
 | 2 | Sustituir `api.qrserver.com` por generación local de QR | **B-04** | ✅ Hecho (§2.4) | Medio | Dirección técnica |
-| 3 | **Configurar los secretos del respaldo** (`FIREBASE_AUTH_EMAIL`/`FIREBASE_AUTH_PASSWORD`), probar con `workflow_dispatch`, decidir destino de `fotos/` y documentar una restauración completa + RTO/RPO | **B-03** | ⬜ Pendiente (decisión del usuario) | Medio | Operaciones |
+| 3 | **Configurar los secretos del respaldo** (`FIREBASE_AUTH_EMAIL`/`FIREBASE_AUTH_PASSWORD`), probar con `workflow_dispatch` y documentar una restauración completa + RTO/RPO | **B-03** | ⏳ Parcial: destino de `fotos/` resuelto (este repo); faltan secretos y prueba | Medio | Operaciones |
 | 4 | Exportar bitácora y logs a destino externo con retención y alertas | **B-05** | ⬜ Pendiente | Medio | Operaciones |
 | 5 | Redactar política de seguridad, análisis de riesgos y SoA | **B-01** | ⬜ Pendiente | Alto | Dirección |
 | 6 | Plan de respuesta a incidentes y matriz de clasificación | **B-01** | ⬜ Pendiente | Medio | Dirección |

@@ -33,10 +33,10 @@ firestore-debug.log
 *.sln
 *.sw?
 
-# Respaldo de fotos: solo se versiona en el repo de respaldo dedicado
-fotos/
+# Respaldo de fotos: versionado en ESTE repo (decisión 2026-12-12).
+# Antes estaba excluido y el workflow hacía git add -A, así que aunque la
+# descarga funcionara nunca se habría commiteado ninguna foto (B-03).
 .sa-*.json
-.respaldomanifiesto.json
 MANIFIESTO.csv
 
 opencode.json
