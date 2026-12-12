@@ -9,6 +9,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import AdminLayout from './components/AdminLayout';
 import CambioPasswordObligatorio from './components/CambioPasswordObligatorio';
 import RutaConsolaSoporte from './components/RutaConsolaSoporte';
+import ErrorBoundary from './components/ErrorBoundary';
 import ControlSesion from './components/ControlSesion';
 import GuardiaSalida from './components/GuardiaSalida';
 import ActualizadorVersion from './components/ActualizadorVersion';
@@ -47,8 +48,12 @@ export default function App() {
             {/* M10: la puerta vive DENTRO del Router; si se activa, sólo se
                 reemplazan las rutas y no se desmontan GuardiaSalida,
                 ControlSesion ni el historial de navegación. */}
-            <PuertaDeSeguridad>
-              <Routes>
+            {/* Contención de fallos de render: un error en cualquier ruta
+                muestra una salida recuperable en vez de pantalla en blanco.
+                Va dentro del Router para que sus enlaces funcionen. */}
+            <ErrorBoundary>
+              <PuertaDeSeguridad>
+                <Routes>
                 <Route path="/" element={<Login />} />
                 <Route path="/login" element={<Navigate to="/" replace />} />
 
@@ -110,7 +115,8 @@ export default function App() {
                     Login mandaba a /inicio y el usuario nunca veía error). */}
                 <Route path="*" element={<NoEncontrada />} />
               </Routes>
-            </PuertaDeSeguridad>
+              </PuertaDeSeguridad>
+            </ErrorBoundary>
           </Router>
         </ToastProvider>
       </AuthProvider>
