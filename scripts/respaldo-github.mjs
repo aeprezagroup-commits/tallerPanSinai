@@ -283,3 +283,22 @@ console.log('──────────────────────�
 if (total === 0) {
   console.log('⚠️ No hay fotos que respaldar (¿Firestore está vacío?).');
 }
+
+// En Actions los resultados quedan como anotaciones públicas: el log completo
+// sólo es visible para admins, y el recuento de pendientes (defecto 3 de B-03)
+// era invisible desde fuera.
+if (process.env.GITHUB_ACTIONS === 'true') {
+  console.log(
+    `::notice title=Respaldo descargado::vehiculos=${stats.vehiculos} ordenes=${stats.ordenes} fotos=${total} bytes=${stats.bytes}`
+  );
+  if (pendientes.length) {
+    // Sólo documento/lado, sin la URL: no se publican direcciones de almacenamiento.
+    const detalle = pendientes
+      .slice(0, 8)
+      .map((p) => p.split(':')[0])
+      .join(' | ');
+    console.log(
+      `::warning title=URLs legadas sin descargar::${pendientes.length} fotos siguen como URL http en Firestore y no entran al respaldo (B-03.3): ${detalle}`
+    );
+  }
+}

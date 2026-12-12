@@ -70,6 +70,17 @@ jobs:
             exit "$codigo"
           fi
 
+      # Se verifica ANTES de commitear: si el respaldo no es restaurable, no se
+      # guarda un respaldo que da falsa sensación de seguridad (B-03).
+      - name: Verificar que el respaldo sea restaurable
+        env:
+          RESPALDO_ORIGEN: firestore
+          FIREBASE_PROJECT_ID: tallerpansinaisv
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_EMAIL: ${{ secrets.FIREBASE_AUTH_EMAIL }}
+          FIREBASE_AUTH_PASSWORD: ${{ secrets.FIREBASE_AUTH_PASSWORD }}
+        run: node scripts/verificar-restauracion.mjs --comparar
+
       - name: Guardar el respaldo en el repositorio
         run: |
           git config user.name "respaldo-pan-sinai"
