@@ -1,0 +1,60 @@
+name: Validación
+
+# ============================================
+# CONTROL DE GESTIÓN DE CAMBIOS (B-02)
+# SOC 2 CC8.1 · ISO 27001 A.8.32
+#
+# Antes no había ninguna validación automática: un error de lint, una
+# regresión de compilación o una vulnerabilidad introducida en una
+# dependencia podían llegar a producción sin detección previa.
+#
+# Este pipeline ejecuta en cada push y cada pull request:
+#   1. npm ci              — instalación reproducible desde el lockfile
+#   2. npm run lint        — oxlint con no-undef en error
+#   3. npm run build       — compilación real de producción
+#   4. npm audit           — vulnerabilidades high/critical bloquean
+#
+# El despliegue a Firebase NO está aquí a propósito: se mantiene como
+# acción manual y deliberada (sección "Despliegue" de AGENTS/README).
+# ============================================
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validacion-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validar:
+    name: Lint, build y auditoría de dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias (reproducible)
+        run: npm ci
+
+      - name: Lint estático
+        run: npm run lint
+
+      - name: Compilación de producción
+        run: npm run build
+
+      - name: Auditoría de vulnerabilidades (high/critical bloquean)
+        run: npm audit --audit-level=high
