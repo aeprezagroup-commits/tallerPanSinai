@@ -17,10 +17,14 @@ import { useEffect, useRef, useState } from 'react';
  *
  * `carga="eager"` se usa donde la imagen se imprime (ficha técnica y
  * certificado): con lazy, el navegador podría no cargarla antes de imprimir.
+ *
+ * `onAmpliar` convierte la foto en un botón con aspecto de zoom (clic o
+ * Enter) que abre el visor ampliado con el mismo src.
  */
-export default function Foto({ src, alt, className = '', style, carga = 'lazy', ...resto }) {
+export default function Foto({ src, alt, className = '', style, carga = 'lazy', onAmpliar, ...resto }) {
   const ref = useRef(null);
   const [estado, setEstado] = useState('esperando');
+  const ampliable = typeof onAmpliar === 'function';
 
   useEffect(() => {
     const img = ref.current;
@@ -44,11 +48,23 @@ export default function Foto({ src, alt, className = '', style, carga = 'lazy', 
       src={src}
       alt={alt}
       className={clases}
-      style={style}
+      style={ampliable ? { cursor: 'zoom-in', ...style } : style}
       loading={carga}
       decoding="async"
       onLoad={() => setEstado('lista')}
       onError={() => setEstado('error')}
+      onClick={onAmpliar}
+      onKeyDown={ampliable
+        ? (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onAmpliar();
+          }
+        }
+        : undefined}
+      role={ampliable ? 'button' : undefined}
+      tabIndex={ampliable ? 0 : undefined}
+      aria-label={ampliable ? `Ampliar ${alt || 'la foto'}` : undefined}
       {...resto}
     />
   );

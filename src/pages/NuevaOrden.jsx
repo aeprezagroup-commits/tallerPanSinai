@@ -32,6 +32,7 @@ import { obtenerFotosBase, guardarFotosBase, LADOS_VEHICULO } from '../services/
 import ScannerModal from '../components/ScannerModal';
 import IconoMascara from '../components/IconoMascara';
 import Foto from '../components/Foto';
+import VisorFoto from '../components/VisorFoto';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
 import { formatearMiles, formatoKmEntrada, soloDigitos, filtrarCantidad, filtrarTexto } from '../utils/formato';
 import CameraModal from '../components/CameraModal';
@@ -125,6 +126,7 @@ export default function NuevaOrden() {
   const [fotosLadosNuevas, setFotosLadosNuevas] = useState({});
   const [camaraLado, setCamaraLado] = useState('');
   const [menuFotoLado, setMenuFotoLado] = useState('');
+  const [visor, setVisor] = useState(null);
 
   const [form, setForm] = useState({
     placa: '',
@@ -1494,7 +1496,11 @@ export default function NuevaOrden() {
 
                     {foto ? (
                       <div className="side-photo-preview">
-                        <Foto src={foto} alt={alt} />
+                        <Foto
+                          src={foto}
+                          alt={alt}
+                          onAmpliar={() => setVisor({ src: foto, titulo: `${label} — ${form.placa || 'unidad en registro'}` })}
+                        />
                         <span className="badge-captured"><TbCircleCheck /> Lista</span>
                       </div>
                     ) : (
@@ -1602,6 +1608,12 @@ export default function NuevaOrden() {
           </button>
         </div>
       </form>
+
+      <VisorFoto
+        src={visor?.src}
+        titulo={visor?.titulo}
+        onCerrar={() => setVisor(null)}
+      />
     </div>
   );
 }

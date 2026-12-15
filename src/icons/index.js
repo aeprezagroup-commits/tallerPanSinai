@@ -21,6 +21,8 @@ export {
   LuUpload as TbUpload,
   LuShare2 as TbShare,
   LuPlus as TbPlus,
+  LuZoomIn as TbZoomIn,
+  LuZoomOut as TbZoomOut,
   LuPencil as TbPencil,
   LuTrash2 as TbTrash,
   LuSave as TbDeviceFloppy,

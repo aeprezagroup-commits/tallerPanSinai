@@ -26,6 +26,7 @@ import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import IconoMascara from '../components/IconoMascara';
 import Foto from '../components/Foto';
+import VisorFoto from '../components/VisorFoto';
 import { archivoAJPEG } from '../utils/imagenUtils';
 import { reintentarLogo } from '../utils/logoSinai';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
@@ -116,7 +117,7 @@ export default function VehiculoDetalle() {
   const [actualizandoLado, setActualizandoLado] = useState('');
   const fotoInputRef = useRef(null);
   const ladoPendienteRef = useRef('');
-  const [zoomFrontal, setZoomFrontal] = useState(false);
+  const [visor, setVisor] = useState(null);
   const [camaraLado, setCamaraLado] = useState('');
   const [fechaImpresion] = useState(() => new Date().toLocaleDateString('es-SV'));
 
@@ -165,15 +166,6 @@ export default function VehiculoDetalle() {
       .finally(() => { if (vivo) setCargandoFotos(false); });
     return () => { vivo = false; };
   }, [placa]);
-
-  useEffect(() => {
-    if (!zoomFrontal) return undefined;
-    const alPresionar = e => {
-      if (e.key === 'Escape') setZoomFrontal(false);
-    };
-    window.addEventListener('keydown', alPresionar);
-    return () => window.removeEventListener('keydown', alPresionar);
-  }, [zoomFrontal]);
 
   const setCampo = (campo, valor) => {
     setForm(prev => {
@@ -457,7 +449,7 @@ export default function VehiculoDetalle() {
             {fotos.frontal ? (
               <button
                 type="button"
-                onClick={() => setZoomFrontal(true)}
+                onClick={() => setVisor({ src: fotos.frontal, titulo: `Foto frontal — ${vehiculo.placa}` })}
                 title="Ver foto frontal en grande"
                 aria-label={`Ver foto frontal de ${vehiculo.placa} en grande`}
                 style={{
@@ -741,6 +733,7 @@ export default function VehiculoDetalle() {
                 }}>
                   {foto ? (
                     <Foto src={foto} alt={lado.label} carga="eager"
+                      onAmpliar={() => setVisor({ src: foto, titulo: `${lado.label} — ${vehiculo.placa}` })}
                       style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
                   ) : cargandoFotos ? (
                     <span className="foto-carga foto-carga--esperando" aria-hidden="true"
@@ -824,41 +817,11 @@ export default function VehiculoDetalle() {
         </button>
       </div>
 
-      {zoomFrontal && fotos.frontal && (
-        <div
-          className="modal-overlay"
-          onClick={() => setZoomFrontal(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Foto frontal ampliada"
-        >
-          <div
-            className="modal"
-            style={{ maxWidth: 620 }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="modal-header">
-              <h3 className="modal-title">Foto frontal — {vehiculo.placa}</h3>
-              <button
-                type="button"
-                className="modal-close"
-                onClick={() => setZoomFrontal(false)}
-                aria-label="Cerrar visor"
-              >
-                <TbX />
-              </button>
-            </div>
-            <div className="modal-body" style={{ padding: 12, background: '#000' }}>
-              <Foto
-                src={fotos.frontal}
-                alt={`Foto frontal de ${vehiculo.placa}`}
-                carga="eager"
-                style={{ width: '100%', maxHeight: '62vh', objectFit: 'contain', display: 'block', borderRadius: 8 }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      <VisorFoto
+        src={visor?.src}
+        titulo={visor?.titulo}
+        onCerrar={() => setVisor(null)}
+      />
     </div>
   );
 }

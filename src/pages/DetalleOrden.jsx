@@ -32,6 +32,7 @@ import ReactivarOrdenModal from '../components/ReactivarOrdenModal';
 import ModalPortal from '../components/ModalPortal';
 import IconoMascara from '../components/IconoMascara';
 import Foto from '../components/Foto';
+import VisorFoto from '../components/VisorFoto';
 import { archivoAJPEG } from '../utils/imagenUtils';
 import CameraModal from '../components/CameraModal';
 
@@ -125,6 +126,7 @@ export default function DetalleOrden() {
   // el efecto) para que el hueco diga "cargando" y no "sin foto" mientras la
   // descarga no termina, que en conexiones lentas tarda.
   const [baseDePlaca, setBaseDePlaca] = useState(null);
+  const [visor, setVisor] = useState(null);
   const [ladoPendiente, setLadoPendiente] = useState(null);
   const baseInputRef = useRef(null);
   const [camaraLado, setCamaraLado] = useState('');
@@ -1578,7 +1580,11 @@ export default function DetalleOrden() {
                 </div>
                 {foto ? (
                   <div className="side-photo-preview">
-                    <Foto src={foto} alt={lado.label} />
+                    <Foto
+                      src={foto}
+                      alt={lado.label}
+                      onAmpliar={() => setVisor({ src: foto, titulo: `${lado.label} — ${orden.placa}` })}
+                    />
                     <span className="badge-captured"><TbCircleCheck /> Actual</span>
                   </div>
                 ) : cargandoBase ? (
@@ -1651,7 +1657,11 @@ export default function DetalleOrden() {
               <div className="photo-grid" style={{ marginBottom: 20 }}>
                 {orden.fotosIngreso.map((url, i) => (
                   <div key={i} className="photo-thumbnail">
-                    <Foto src={url} alt={`Ingreso ${i + 1}`} />
+                    <Foto
+                      src={url}
+                      alt={`Ingreso ${i + 1}`}
+                      onAmpliar={() => setVisor({ src: url, titulo: `Ingreso ${i + 1} — ${orden.placa}` })}
+                    />
                   </div>
                 ))}
               </div>
@@ -1663,7 +1673,11 @@ export default function DetalleOrden() {
               <div className="photo-grid">
                 {orden.fotosSalida.map((url, i) => (
                   <div key={i} className="photo-thumbnail">
-                    <Foto src={url} alt={`Salida ${i + 1}`} />
+                    <Foto
+                      src={url}
+                      alt={`Salida ${i + 1}`}
+                      onAmpliar={() => setVisor({ src: url, titulo: `Salida ${i + 1} — ${orden.placa}` })}
+                    />
                   </div>
                 ))}
               </div>
@@ -1970,6 +1984,12 @@ export default function DetalleOrden() {
         orden={orden}
         onConfirmar={handleReactivar}
         guardando={guardandoReactivar}
+      />
+
+      <VisorFoto
+        src={visor?.src}
+        titulo={visor?.titulo}
+        onCerrar={() => setVisor(null)}
       />
     </div>
   );

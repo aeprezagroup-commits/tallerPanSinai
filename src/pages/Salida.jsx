@@ -21,6 +21,7 @@ import StatusBadge from '../components/StatusBadge';
 import InspectionCertificateModal from '../components/InspectionCertificateModal';
 import IconoMascara from '../components/IconoMascara';
 import Foto from '../components/Foto';
+import VisorFoto from '../components/VisorFoto';
 import { archivoAJPEG } from '../utils/imagenUtils';
 import CameraModal from '../components/CameraModal';
 
@@ -57,6 +58,7 @@ export default function Salida() {
 
   const [fotosBase, setFotosBase] = useState({});
   const [cargandoFotos, setCargandoFotos] = useState(false);
+  const [visor, setVisor] = useState(null);
   const [actualizandoLado, setActualizandoLado] = useState('');
   const fotoInputRef = useRef(null);
   const [camaraLado, setCamaraLado] = useState('');
@@ -623,6 +625,7 @@ export default function Salida() {
                           <Foto
                             src={foto}
                             alt={lado.label}
+                            onAmpliar={() => setVisor({ src: foto, titulo: `${lado.label} — ${claveFotos}` })}
                             style={{ width: '100%', height: 110, objectFit: 'cover', display: 'block' }}
                           />
                         ) : (
@@ -721,6 +724,12 @@ export default function Salida() {
           }}
         />
       )}
+
+      <VisorFoto
+        src={visor?.src}
+        titulo={visor?.titulo}
+        onCerrar={() => setVisor(null)}
+      />
     </div>
   );
 }
