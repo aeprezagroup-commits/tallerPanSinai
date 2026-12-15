@@ -33,6 +33,20 @@ function sinPassword(usuario) {
   return resto;
 }
 
+// Identificador de acceso (el nombre tal como aparece en la credencial) y
+// correo: se comparan tolerando lo razonable —mayúsculas, acentos, espacios
+// repetidos y espacios al inicio/final— para que quien escribe "jose perez"
+// o "JOSÉ  PEREZ" abra la misma sesión que "JOSÉ PEREZ". El separador
+// intermedio se conserva: el nombre completo sigue siendo obligatorio.
+function normalizarIdentificador(valor) {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
 function leerSesionLocal() {
   try {
     const crudo = localStorage.getItem('pan_sinai_auth_user');
@@ -239,10 +253,10 @@ export function AuthProvider({ children }) {
       await esperarHidratacionVehiculos();
 
       const usuarios = obtenerUsuarios();
-      const valor = String(identificador || '').trim().toLowerCase();
+      const valor = normalizarIdentificador(identificador);
       const user = usuarios.find(u => {
-        const coincideNombre = u.nombre && u.nombre.toLowerCase() === valor;
-        const coincideCorreo = u.email && u.email.toLowerCase() === valor;
+        const coincideNombre = u.nombre && normalizarIdentificador(u.nombre) === valor;
+        const coincideCorreo = u.email && normalizarIdentificador(u.email) === valor;
         return coincideNombre || coincideCorreo;
       });
 

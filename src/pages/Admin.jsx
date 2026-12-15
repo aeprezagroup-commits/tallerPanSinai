@@ -834,6 +834,9 @@ export default function Admin({ seccion = 'personal' }) {
                   {erroresUsuario.nombre && (
                     <span className="field-error"><TbAlertCircle size={13} /> {erroresUsuario.nombre}</span>
                   )}
+                  <small style={{ display: 'block', fontSize: 10.5, color: 'var(--color-text-muted)', marginTop: 5 }}>
+                    Este es el usuario de acceso: así se muestra en la credencial y así debe escribirlo al iniciar sesión (mayúsculas o minúsculas dan igual).
+                  </small>
                 </div>
 
                 {usuarioEditando ? (
