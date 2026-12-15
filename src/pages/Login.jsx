@@ -231,7 +231,7 @@ export default function Login() {
                     className="form-input username-field"
                     value={usuario}
                     onChange={(e) => setUsuario(e.target.value)}
-                    placeholder="Nombre y apellido, como en la credencial"
+                    placeholder="Nombre y apellido"
                     autoComplete="username"
                     style={{ paddingLeft: 38, width: '100%', boxSizing: 'border-box' }}
                     required
@@ -249,8 +249,8 @@ export default function Login() {
                     }}
                   />
                 </div>
-                <small style={{ display: 'block', fontSize: 10.5, color: 'var(--color-text-muted)', marginTop: 5 }}>
-                  Escríbelo igual que en tu credencial de personal. No importa si usas mayúsculas o minúsculas.
+                <small style={{ display: 'block', fontSize: 10.5, color: 'var(--color-text-muted)', marginTop: 5, textTransform: 'none' }}>
+                  Tal como en tu credencial.
                 </small>
               </div>
 

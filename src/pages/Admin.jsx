@@ -834,8 +834,8 @@ export default function Admin({ seccion = 'personal' }) {
                   {erroresUsuario.nombre && (
                     <span className="field-error"><TbAlertCircle size={13} /> {erroresUsuario.nombre}</span>
                   )}
-                  <small style={{ display: 'block', fontSize: 10.5, color: 'var(--color-text-muted)', marginTop: 5 }}>
-                    Este es el usuario de acceso: así se muestra en la credencial y así debe escribirlo al iniciar sesión (mayúsculas o minúsculas dan igual).
+                  <small style={{ display: 'block', fontSize: 10.5, color: 'var(--color-text-muted)', marginTop: 5, textTransform: 'none' }}>
+                    Así se escribe al iniciar sesión.
                   </small>
                 </div>
 
@@ -851,6 +851,7 @@ export default function Admin({ seccion = 'personal' }) {
                     borderRadius: 'var(--radius-sm)',
                     marginBottom: 12,
                     fontSize: 12,
+                    textTransform: 'none',
                     color: 'var(--color-text-secondary)',
                     display: 'flex',
                     alignItems: 'center',
@@ -858,7 +859,7 @@ export default function Admin({ seccion = 'personal' }) {
                   }}>
                     <TbLock style={{ color: '#e6b800', flexShrink: 0 }} size={16} />
                     <span>
-                      La contraseña no se modifica desde aquí. Para emitir una nueva usa <strong>Reiniciar</strong> en la lista de personal: genera una contraseña temporal que sólo se entrega en mano al usuario.
+                      La contraseña no se cambia aquí: usa <strong>Reiniciar</strong> en la lista.
                     </span>
                   </div>
                 ) : (
