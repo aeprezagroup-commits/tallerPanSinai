@@ -37,7 +37,6 @@ import { CENTROS_COSTO } from '../services/gastosService';
 import { eliminarFotosVehiculo, mapaEstadoFotos } from '../services/fotosVehiculoService';
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
-import { validarPassword } from '../utils/passwords';
 import { descargarCSV } from '../utils/exportaciones';
 import { isFirebaseConfigured } from '../firebase/config';
 import ModalPortal from '../components/ModalPortal';
@@ -83,7 +82,6 @@ export default function Admin({ seccion = 'personal' }) {
 
   const FORM_USUARIO_VACIO = {
     nombre: '',
-    password: '',
     rol: 'mecanico',
     cargo: '',
     sexo: '',
@@ -244,7 +242,6 @@ export default function Admin({ seccion = 'personal' }) {
     setUsuarioEditando(u.id);
     const base = {
       nombre: u.nombre || '',
-      password: '',
       rol: u.rol || 'mecanico',
       cargo: u.cargo || '',
       sexo: u.sexo || '',
@@ -283,18 +280,11 @@ export default function Admin({ seccion = 'personal' }) {
     e.preventDefault();
     const errores = {};
     const nombre = (nuevoUsuario.nombre || '').trim();
-    const password = (nuevoUsuario.password || '').trim();
 
     if (!nombre || nombre.length < 3) {
       errores.nombre = 'El nombre debe tener al menos 3 caracteres.';
     } else if (!usuarioEditando && usuarios.some(u => u.nombre?.trim().toLowerCase() === nombre.toLowerCase())) {
       errores.nombre = 'Ya existe un usuario con este nombre.';
-    }
-
-    const cambiaPassword = usuarioEditando && password.length > 0;
-    if (cambiaPassword) {
-      const errorPassword = validarPassword(password);
-      if (errorPassword) errores.password = errorPassword;
     }
 
     if (Object.keys(errores).length > 0) {
@@ -318,7 +308,6 @@ export default function Admin({ seccion = 'personal' }) {
     try {
       if (usuarioEditando) {
         const cambios = { ...nuevoUsuario, nombre };
-        if (!password) delete cambios.password;
         await actualizarUsuario(usuarioEditando, cambios);
         addToast(`Datos de "${nombre}" actualizados.`, 'success');
       } else {
@@ -848,28 +837,26 @@ export default function Admin({ seccion = 'personal' }) {
                 </div>
 
                 {usuarioEditando ? (
-                  <div className="form-group" style={{ marginBottom: 9 }}>
-                    <label className="form-label">
-                      Contraseña de Acceso (Opcional)
-                    </label>
-                    <input
-                      type="password"
-                      className={`form-input ${erroresUsuario.password ? 'is-invalid' : ''}`}
-                      placeholder="Dejar vacío para conservar la actual"
-                      value={nuevoUsuario.password}
-                      onChange={e => {
-                        setNuevoUsuario({ ...nuevoUsuario, password: e.target.value });
-                        if (erroresUsuario.password) setErroresUsuario({ ...erroresUsuario, password: null });
-                      }}
-                      autoComplete="new-password"
-                    />
-                    {erroresUsuario.password ? (
-                      <span className="field-error"><TbAlertCircle size={13} /> {erroresUsuario.password}</span>
-                    ) : (
-                      <small style={{ fontSize: 10.5, color: 'var(--color-text-muted)' }}>
-                        Dejar en blanco para mantener la contraseña actual.
-                      </small>
-                    )}
+                  /* La contraseña NO se edita aquí: nadie debe conocer ni cambiar
+                     la clave de otro usuario desde el formulario de datos. El
+                     único camino legítimo es "Reiniciar" en la lista, que emite
+                     una temporal que se entrega en mano. */
+                  <div style={{
+                    padding: '10px 12px',
+                    background: 'rgba(234,179,8,0.08)',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: 'var(--radius-sm)',
+                    marginBottom: 12,
+                    fontSize: 12,
+                    color: 'var(--color-text-secondary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8
+                  }}>
+                    <TbLock style={{ color: '#e6b800', flexShrink: 0 }} size={16} />
+                    <span>
+                      La contraseña no se modifica desde aquí. Para emitir una nueva usa <strong>Reiniciar</strong> en la lista de personal: genera una contraseña temporal que sólo se entrega en mano al usuario.
+                    </span>
                   </div>
                 ) : (
                   <div style={{
