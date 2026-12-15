@@ -5509,6 +5509,52 @@ h3,
   }
 }
 
+/* --------------------------------------------------------------------------
+   Foto: esqueleto de carga en el propio <img> (componente Foto.jsx).
+   En conexiones lentas los espacios de foto se veían negros y vacíos; el
+   background del <img> se pinta aunque el src aún no haya cargado, así que
+   el hueco da señal de carga sin mover nada del layout. ------------------ */
+/* Doble clase: gana a reglas de contenedor igual de específicas (p. ej.
+   .side-photo-preview { background: #000 }), que si no taparían el esqueleto. */
+.foto-carga.foto-carga--esperando {
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.12) 50%,
+    transparent 70%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: fotoCargaBrillo 1.4s linear infinite;
+}
+
+/* La foto no se pudo cargar: se marca el hueco y queda el texto alternativo
+   a la vista, en vez de un recuadro negro sin explicación. */
+.foto-carga.foto-carga--error {
+  background-color: rgba(224, 90, 90, 0.14);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(224, 90, 90, 0.10) 0 8px,
+    transparent 8px 16px
+  );
+}
+
+/* Con background-size 200% y position de 100% a 0%, el brillo cruza el
+   hueco exactamente una vez por ciclo (los extremos del degradado quedan
+   transparentes, así que nunca se ve un borde cortado). */
+@keyframes fotoCargaBrillo {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foto-carga.foto-carga--esperando {
+    animation: none;
+    background-image: none;
+  }
+}
+
 .side-photo-preview {
   position: relative;
   width: 100%;

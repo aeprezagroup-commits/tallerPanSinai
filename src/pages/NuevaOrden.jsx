@@ -31,6 +31,7 @@ import { useAuth } from '../context/AuthContext';
 import { obtenerFotosBase, guardarFotosBase, LADOS_VEHICULO } from '../services/fotosVehiculoService';
 import ScannerModal from '../components/ScannerModal';
 import IconoMascara from '../components/IconoMascara';
+import Foto from '../components/Foto';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
 import { formatearMiles, formatoKmEntrada, soloDigitos, filtrarCantidad, filtrarTexto } from '../utils/formato';
 import CameraModal from '../components/CameraModal';
@@ -1493,7 +1494,7 @@ export default function NuevaOrden() {
 
                     {foto ? (
                       <div className="side-photo-preview">
-                        <img src={foto} alt={alt} />
+                        <Foto src={foto} alt={alt} />
                         <span className="badge-captured"><TbCircleCheck /> Lista</span>
                       </div>
                     ) : (

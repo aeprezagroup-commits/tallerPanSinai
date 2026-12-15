@@ -25,6 +25,7 @@ import {
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import IconoMascara from '../components/IconoMascara';
+import Foto from '../components/Foto';
 import { archivoAJPEG } from '../utils/imagenUtils';
 import { reintentarLogo } from '../utils/logoSinai';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
@@ -105,6 +106,9 @@ export default function VehiculoDetalle() {
   const [guardando, setGuardando] = useState(false);
 
   const [fotos, setFotos] = useState({});
+  // Mientras la base fotográfica se descarga no deben verse "Falta costado"
+  // ni "0/4 fotos": son falsos negativos en conexiones lentas.
+  const [cargandoFotos, setCargandoFotos] = useState(true);
   // Placa a la que corresponden las fotos en pantalla: al cambiar de unidad se
   // limpian DURANTE el render (patrón de estado derivado) y no dentro de un
   // effect, que dispara un render extra en cascada.
@@ -145,6 +149,7 @@ export default function VehiculoDetalle() {
   if (fotosPlaca !== placa) {
     setFotosPlaca(placa);
     setFotos({});
+    setCargandoFotos(true);
   }
 
   useEffect(() => {
@@ -156,7 +161,8 @@ export default function VehiculoDetalle() {
       .catch((e) => {
         console.warn('No se pudieron leer las fotos de la base:', e);
         if (vivo) setFotos({});
-      });
+      })
+      .finally(() => { if (vivo) setCargandoFotos(false); });
     return () => { vivo = false; };
   }, [placa]);
 
@@ -461,12 +467,21 @@ export default function VehiculoDetalle() {
                   background: '#000', boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
                 }}
               >
-                <img
+                {/* eager: la ficha se imprime y una foto con lazy podría
+                    seguir sin cargar al momento de imprimir. */}
+                <Foto
                   src={fotos.frontal}
                   alt={`Foto frontal de ${vehiculo.placa}`}
+                  carga="eager"
                   style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                 />
               </button>
+            ) : cargandoFotos ? (
+              <div
+                className="foto-carga foto-carga--esperando"
+                aria-hidden="true"
+                style={{ width: 64, height: 64, flexShrink: 0, borderRadius: 12, border: '2px solid var(--color-border)' }}
+              />
             ) : (
               <div style={{
                 width: 44, height: 44, borderRadius: 10, flexShrink: 0,
@@ -499,7 +514,7 @@ export default function VehiculoDetalle() {
             border: `1px solid ${estadoFotos.completo ? 'rgba(20,148,68,0.4)' : 'rgba(134,153,46,0.35)'}`,
           }}>
             <IconoMascara src="/iconos/camara-fotografica.png" size={14} />
-            {estadoFotos.completas}/4 fotos
+            {cargandoFotos ? 'Cargando fotos…' : `${estadoFotos.completas}/4 fotos`}
           </span>
 
           {editando ? (
@@ -700,7 +715,7 @@ export default function VehiculoDetalle() {
           gap: 10, flexWrap: 'wrap',
         }}>
           <div className="form-section-title" style={{ marginTop: 0, marginBottom: 0 }}>
-            <IconoMascara className="icon" src="/iconos/camara-fotografica.png" size={16} /> Base Fotográfica ({fotosLlenas}/4)
+            <IconoMascara className="icon" src="/iconos/camara-fotografica.png" size={16} /> Base Fotográfica ({cargandoFotos ? '…' : fotosLlenas}/4)
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)', maxWidth: 420, textAlign: 'right' }}>
             Se completa al ingresar la unidad al taller.
@@ -725,8 +740,11 @@ export default function VehiculoDetalle() {
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                   {foto ? (
-                    <img src={foto} alt={lado.label}
+                    <Foto src={foto} alt={lado.label} carga="eager"
                       style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+                  ) : cargandoFotos ? (
+                    <span className="foto-carga foto-carga--esperando" aria-hidden="true"
+                      style={{ width: '100%', height: '100%', display: 'block' }} />
                   ) : (
                     <span style={{ fontSize: 11.5, fontWeight: 750, color: '#e6b800', textAlign: 'center', padding: 8 }}>
                       Falta costado {lado.num}
@@ -782,7 +800,7 @@ export default function VehiculoDetalle() {
           })}
         </div>
 
-        {faltantesFotos.length > 0 && (
+        {!cargandoFotos && faltantesFotos.length > 0 && (
           <div style={{
             marginTop: 16, display: 'flex', gap: 10, alignItems: 'flex-start',
             padding: '11px 13px', borderRadius: 9,
@@ -831,9 +849,10 @@ export default function VehiculoDetalle() {
               </button>
             </div>
             <div className="modal-body" style={{ padding: 12, background: '#000' }}>
-              <img
+              <Foto
                 src={fotos.frontal}
                 alt={`Foto frontal de ${vehiculo.placa}`}
+                carga="eager"
                 style={{ width: '100%', maxHeight: '62vh', objectFit: 'contain', display: 'block', borderRadius: 8 }}
               />
             </div>

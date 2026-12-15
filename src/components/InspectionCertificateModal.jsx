@@ -4,6 +4,7 @@ import { generarCertificadoAuditoria } from '../services/diagnosticService';
 import { apoyosDeOrden } from '../services/permisosService';
 import { obtenerFotosBase } from '../services/fotosVehiculoService';
 import ModalPortal from './ModalPortal';
+import Foto from './Foto';
 import { reintentarLogo } from '../utils/logoSinai';
 
 const formatFecha = (timestamp) => {
@@ -43,7 +44,9 @@ function HojaActa({ orden, cert, fotoFrontal, conRef }) {
         <div className="cert-encabezado-derecha">
           {fotoFrontal ? (
             <div className="cert-foto-header">
-              <img src={fotoFrontal} alt="Foto frontal del vehículo" />
+              {/* eager: el certificado se imprime y una foto con lazy podría
+                  seguir sin cargar al momento de imprimir. */}
+              <Foto src={fotoFrontal} alt="Foto frontal del vehículo" carga="eager" />
               <span>FOTO FRONTAL</span>
             </div>
           ) : (

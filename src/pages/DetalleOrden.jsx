@@ -31,6 +31,7 @@ import FinalizacionOrdenModal from '../components/FinalizacionOrdenModal';
 import ReactivarOrdenModal from '../components/ReactivarOrdenModal';
 import ModalPortal from '../components/ModalPortal';
 import IconoMascara from '../components/IconoMascara';
+import Foto from '../components/Foto';
 import { archivoAJPEG } from '../utils/imagenUtils';
 import CameraModal from '../components/CameraModal';
 
@@ -119,6 +120,11 @@ export default function DetalleOrden() {
     guardando: false
   });
   const [fotosBase, setFotosBase] = useState(null);
+  // La base fotográfica llega en una lectura aparte del documento de la
+  // orden. Se deriva el estado de carga por placa (sin setState sincrónico en
+  // el efecto) para que el hueco diga "cargando" y no "sin foto" mientras la
+  // descarga no termina, que en conexiones lentas tarda.
+  const [baseDePlaca, setBaseDePlaca] = useState(null);
   const [ladoPendiente, setLadoPendiente] = useState(null);
   const baseInputRef = useRef(null);
   const [camaraLado, setCamaraLado] = useState('');
@@ -184,13 +190,15 @@ export default function DetalleOrden() {
 
   useEffect(() => {
     let cancelado = false;
-    if (orden?.placa) {
-      obtenerFotosBase(orden.placa)
-        .then(base => { if (!cancelado) setFotosBase(base); })
-        .catch(err => console.warn('Error cargando base fotográfica:', err));
-    }
+    if (!orden?.placa) return () => { cancelado = true; };
+    obtenerFotosBase(orden.placa)
+      .then(base => { if (!cancelado) setFotosBase(base); })
+      .catch(err => console.warn('Error cargando base fotográfica:', err))
+      .finally(() => { if (!cancelado) setBaseDePlaca(orden.placa); });
     return () => { cancelado = true; };
   }, [orden?.placa]);
+
+  const cargandoBase = Boolean(orden?.placa) && baseDePlaca !== orden.placa;
 
   const actualizarFotoBase = (lado, desdeCamara = false) => {
     setLadoPendiente(lado);
@@ -1570,9 +1578,11 @@ export default function DetalleOrden() {
                 </div>
                 {foto ? (
                   <div className="side-photo-preview">
-                    <img src={foto} alt={lado.label} />
+                    <Foto src={foto} alt={lado.label} />
                     <span className="badge-captured"><TbCircleCheck /> Actual</span>
                   </div>
+                ) : cargandoBase ? (
+                  <div className="side-photo-preview foto-carga foto-carga--esperando" aria-hidden="true" />
                 ) : (
                   <div style={{ padding: '36px 12px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 12, background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-md)', border: '1px dashed var(--color-border)' }}>
                     {lado.vacio}
@@ -1641,7 +1651,7 @@ export default function DetalleOrden() {
               <div className="photo-grid" style={{ marginBottom: 20 }}>
                 {orden.fotosIngreso.map((url, i) => (
                   <div key={i} className="photo-thumbnail">
-                    <img src={url} alt={`Ingreso ${i + 1}`} />
+                    <Foto src={url} alt={`Ingreso ${i + 1}`} />
                   </div>
                 ))}
               </div>
@@ -1653,7 +1663,7 @@ export default function DetalleOrden() {
               <div className="photo-grid">
                 {orden.fotosSalida.map((url, i) => (
                   <div key={i} className="photo-thumbnail">
-                    <img src={url} alt={`Salida ${i + 1}`} />
+                    <Foto src={url} alt={`Salida ${i + 1}`} />
                   </div>
                 ))}
               </div>

@@ -20,6 +20,7 @@ import { filtrarOrdenesPorUsuario, apoyosDeOrden } from '../services/permisosSer
 import StatusBadge from '../components/StatusBadge';
 import InspectionCertificateModal from '../components/InspectionCertificateModal';
 import IconoMascara from '../components/IconoMascara';
+import Foto from '../components/Foto';
 import { archivoAJPEG } from '../utils/imagenUtils';
 import CameraModal from '../components/CameraModal';
 
@@ -619,7 +620,7 @@ export default function Salida() {
                           </span>
                         </div>
                         {foto ? (
-                          <img
+                          <Foto
                             src={foto}
                             alt={lado.label}
                             style={{ width: '100%', height: 110, objectFit: 'cover', display: 'block' }}
