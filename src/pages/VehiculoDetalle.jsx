@@ -228,67 +228,73 @@ export default function VehiculoDetalle() {
   const procesarFoto = async (lado, archivo) => {
     if (!archivo || !lado) return;
 
-    let archivoJPEG;
-    try {
-      archivoJPEG = await archivoAJPEG(archivo);
-    } catch (err) {
-      console.error(err);
-      addToast(
-        mensajeParaOperario(
-          err,
-          'No se pudo procesar la imagen seleccionada. Intente con otra foto.',
-        ),
-        'error',
-      );
-      if (fotoInputRef.current) fotoInputRef.current.value = '';
-      ladoPendienteRef.current = '';
-      return;
-    }
-
-    const etiqueta = LADOS_FICHA.find(l => l.key === lado)?.label || lado;
-
-    let hash = '';
-    try {
-      hash = await hashArchivo(archivoJPEG);
-    } catch {
-      hash = '';
-    }
-    const repetidaEn = ladoRepetido(hash, fotos.hashes, lado);
-    if (repetidaEn) {
-      const etiquetaRepetida =
-        LADOS_FICHA.find((l) => l.key === repetidaEn)?.label || repetidaEn;
-      addToast(
-        `Esta imagen ya está en ${etiquetaRepetida}: cada costado necesita la suya.`,
-        'error',
-      );
-      if (fotoInputRef.current) fotoInputRef.current.value = '';
-      ladoPendienteRef.current = '';
-      return;
-    }
-
-    if (fotos[lado]) {
-      const ok = await confirm({
-        title: `¿Reemplazar ${etiqueta.toLowerCase()}?`,
-        message: 'La foto actual será reemplazada por la nueva. La unidad siempre tendrá 4 fotos.',
-        confirmText: 'Sí, reemplazar',
-        cancelText: 'Cancelar',
-      });
-      if (!ok) return;
-    }
-
+    // Se marca el costado como ocupado desde el primer instante: decodificar
+    // una foto de alta resolución (o convertir un HEIC) puede tardar varios
+    // segundos en el celular y, sin este estado, el costado no respondía.
     setActualizandoLado(lado);
     try {
-      const cambios = { [lado]: archivoJPEG };
-      if (hash) cambios.hashes = { [lado]: hash };
-      const res = await guardarFotosBase(vehiculo.placa, cambios, currentUser);
-      setFotos(res?.registro || {});
-      if (res?.errores?.length) {
-        addToast(`No se pudo guardar ${etiqueta}: se conservó la foto anterior.`, 'error');
-      } else {
-        addToast(`Foto ${etiqueta} de ${vehiculo.placa} actualizada.`, 'success');
+      let archivoJPEG;
+      try {
+        archivoJPEG = await archivoAJPEG(archivo);
+      } catch (err) {
+        console.error(err);
+        addToast(
+          mensajeParaOperario(
+            err,
+            'No se pudo procesar la imagen seleccionada. Intente con otra foto.',
+          ),
+          'error',
+        );
+        return;
       }
-    } catch (e2) {
-      addToast(e2.message || 'No se pudo guardar la foto.', 'error');
+
+      const etiqueta = LADOS_FICHA.find(l => l.key === lado)?.label || lado;
+
+      let hash = '';
+      try {
+        hash = await hashArchivo(archivoJPEG);
+      } catch {
+        hash = '';
+      }
+      const repetidaEn = ladoRepetido(hash, fotos.hashes, lado);
+      if (repetidaEn) {
+        const etiquetaRepetida =
+          LADOS_FICHA.find((l) => l.key === repetidaEn)?.label || repetidaEn;
+        addToast(
+          `Esta imagen ya está en ${etiquetaRepetida}: cada costado necesita la suya.`,
+          'error',
+        );
+        return;
+      }
+
+      if (fotos[lado]) {
+        const ok = await confirm({
+          title: `¿Reemplazar ${etiqueta.toLowerCase()}?`,
+          message: 'La foto actual será reemplazada por la nueva. La unidad siempre tendrá 4 fotos.',
+          confirmText: 'Sí, reemplazar',
+          cancelText: 'Cancelar',
+        });
+        if (!ok) return;
+      }
+
+      try {
+        const cambios = { [lado]: archivoJPEG };
+        if (hash) cambios.hashes = { [lado]: hash };
+        const res = await guardarFotosBase(vehiculo.placa, cambios, currentUser);
+        setFotos(res?.registro || {});
+        if (res?.errores?.length) {
+          addToast(`No se pudo guardar ${etiqueta}: se conservó la foto anterior.`, 'error');
+        } else {
+          addToast(`Foto ${etiqueta} de ${vehiculo.placa} actualizada.`, 'success');
+        }
+      } catch (e2) {
+        addToast(e2.message || 'No se pudo guardar la foto.', 'error');
+      }
+    } catch (err) {
+      // Última red: cualquier fallo inesperado tiene que verse, nunca quedar
+      // en silencio (el costado se quedaría sin respuesta para el operario).
+      console.error(err);
+      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
     } finally {
       setActualizandoLado('');
       ladoPendienteRef.current = '';
@@ -297,8 +303,23 @@ export default function VehiculoDetalle() {
   };
 
   const handleFotoCargada = e => {
-    const archivo = e.target.files && e.target.files[0];
-    procesarFoto(ladoPendienteRef.current, archivo);
+    const input = e.target;
+    const archivo = input.files && input.files[0];
+    const lado = ladoPendienteRef.current;
+    if (!archivo) {
+      // Selector cancelado por el usuario: no hay nada que avisar.
+      input.value = '';
+      return;
+    }
+    if (!lado) {
+      input.value = '';
+      addToast('No se pudo identificar el costado. Vuelve a tocar "Subir".', 'warning');
+      return;
+    }
+    procesarFoto(lado, archivo).catch(err => {
+      console.error(err);
+      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
+    });
   };
 
   const eliminarFotoLado = async (lado) => {

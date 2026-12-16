@@ -182,6 +182,11 @@ export default function Salida() {
   const handleFotoLado = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
+    if (!file) return; // selector cancelado
+    if (!ladoPendienteRef.current || !ordenActual?.placa) {
+      addToast('No se pudo identificar el costado. Vuelve a tocar "Subir".', 'warning');
+      return;
+    }
     await procesarFotoLado(ladoPendienteRef.current, file);
   };
 

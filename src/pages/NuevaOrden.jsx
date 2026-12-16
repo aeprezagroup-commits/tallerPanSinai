@@ -130,6 +130,7 @@ export default function NuevaOrden() {
   });
   const [fotosLadosNuevas, setFotosLadosNuevas] = useState({});
   const [camaraLado, setCamaraLado] = useState('');
+  const [ladoProcesando, setLadoProcesando] = useState('');
   const [menuFotoLado, setMenuFotoLado] = useState('');
   const [visor, setVisor] = useState(null);
 
@@ -341,6 +342,10 @@ export default function NuevaOrden() {
 
   const guardarFotoLado = async (lado, file) => {
     if (!file) return;
+
+    // Estado inmediato: mientras se decodifica/valida la foto (puede tardar
+    // en el celular) la tarjeta muestra "Procesando…" en lugar de no responder.
+    setLadoProcesando(lado);
     try {
       const fileJPEG = await archivoAJPEG(file);
       const hash = await hashArchivo(fileJPEG);
@@ -376,12 +381,19 @@ export default function NuevaOrden() {
         ),
         'error',
       );
+    } finally {
+      setLadoProcesando('');
     }
   };
 
   const handleFotoLadoChange = (lado, e) => {
-    guardarFotoLado(lado, e.target.files[0]);
+    const archivo = e.target.files && e.target.files[0];
     e.target.value = '';
+    if (!archivo) return; // selector cancelado
+    guardarFotoLado(lado, archivo).catch(err => {
+      console.error(err);
+      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
+    });
   };
 
   const handleQuitarFotoLado = (lado) => {
@@ -1517,6 +1529,7 @@ export default function NuevaOrden() {
               {FOTOS_PERIMETRAL.map(({ key, num, label, tag, titulo, hint, alt }) => {
                 const foto = fotosLados[key];
                 const menuAbierto = menuFotoLado === key;
+                const ocupado = ladoProcesando === key;
                 return (
                   <div key={key} className="side-photo-card">
                     <div className="side-photo-header">
@@ -1550,8 +1563,9 @@ export default function NuevaOrden() {
                         style={{ gridColumn: '1 / -1' }}
                         onClick={() => setMenuFotoLado(menuAbierto ? '' : key)}
                         aria-expanded={menuAbierto}
+                        disabled={ocupado}
                       >
-                        <IconoMascara src="/iconos/camara-fotografica.png" size={12} /> Agregar o actualizar foto
+                        <IconoMascara src="/iconos/camara-fotografica.png" size={12} /> {ocupado ? 'Procesando…' : 'Agregar o actualizar foto'}
                       </button>
 
                       {foto && (

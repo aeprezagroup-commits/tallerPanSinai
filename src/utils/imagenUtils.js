@@ -6,6 +6,10 @@ import {
 
 const MAX_DIMENSION = 1280;
 const UMBRAL_JPEG_DIRECTO = 1.5 * 1024 * 1024;
+/** Tiempo máximo que la app espera una foto antes de avisar al operario. */
+const TIEMPO_MAX_PROCESO_MS = 45000;
+const MENSAJE_FOTO_TARDIA =
+  'La foto tardó demasiado en procesarse. Prueba con otra imagen o vuelve a tomarla.';
 
 function esArchivoHeic(file) {
   const tipo = String(file?.type || '').toLowerCase();
@@ -143,7 +147,7 @@ async function archivoSinContenido(file) {
     if (fuente && typeof fuente.close === 'function') fuente.close();
   }
 }
-export async function archivoAJPEG(file) {
+async function procesarArchivoAJPEG(file) {
   if (!file) return file;
 
   const tipo = String(file.type || '').toLowerCase();
@@ -228,4 +232,37 @@ export async function archivoAJPEG(file) {
       fuente.close();
     }
   }
+}
+
+/**
+ * Protege el procesamiento contra bloqueos (decodificadores HEIC pesados,
+ * imágenes de muy alta resolución): si no responde en el tiempo máximo, el
+ * operario recibe un aviso en lugar de una tarjeta que se queda en
+ * "Procesando…" para siempre.
+ *
+ * @param {Promise<any>} promesa tarea de procesamiento
+ * @param {number} ms tiempo máximo en milisegundos
+ * @returns {Promise<any>}
+ */
+function conLimiteDeTiempo(promesa, ms) {
+  let reloj = null;
+  const limite = new Promise((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(new ErrorFoto(MENSAJE_FOTO_TARDIA)), ms);
+  });
+  // Si gana el límite, la tarea original sigue en marcha: se le pone un
+  // consumidor para que su eventual fallo no quede sin manejar.
+  promesa.catch(() => {});
+  return Promise.race([promesa, limite]).finally(() => clearTimeout(reloj));
+}
+
+/**
+ * Convierte cualquier imagen a JPEG listo para guardar, descartando las que
+ * llegan sin contenido. Nunca debe quedar sin respuesta: el llamador muestra
+ * el estado "Procesando…" mientras corre.
+ *
+ * @param {File|Blob} file imagen de origen
+ * @returns {Promise<File|Blob>} JPEG (o el archivo original si ya es JPEG pequeño)
+ */
+export async function archivoAJPEG(file) {
+  return conLimiteDeTiempo(procesarArchivoAJPEG(file), TIEMPO_MAX_PROCESO_MS);
 }

@@ -131,6 +131,7 @@ export default function DetalleOrden() {
   const [ladoPendiente, setLadoPendiente] = useState(null);
   const baseInputRef = useRef(null);
   const [camaraLado, setCamaraLado] = useState('');
+  const [procesandoLado, setProcesandoLado] = useState('');
   const [actividadBase, setActividadBase] = useState(null);
 
   const CLAVES_ACTIVIDAD = ['descripcion', 'area', 'mecanicoAsignado', 'tiempoEstimadoMinutos', 'estado', 'observaciones'];
@@ -214,6 +215,10 @@ export default function DetalleOrden() {
 
   const procesarArchivoBase = async (lado, file) => {
     if (!file || !orden?.placa || !lado) return;
+
+    // Estado inmediato: mientras se decodifica/valida la foto (puede tardar
+    // en el celular) la tarjeta queda en "Procesando…" en lugar de no responder.
+    setProcesandoLado(lado);
     try {
       const fileJPEG = await archivoAJPEG(file);
       const hash = await hashArchivo(fileJPEG);
@@ -248,13 +253,19 @@ export default function DetalleOrden() {
         mensajeParaOperario(err, 'Error al actualizar la foto: ' + err.message),
         'error',
       );
+    } finally {
+      setProcesandoLado('');
     }
   };
 
   const handleArchivoBase = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !orden?.placa || !ladoPendiente) return;
+    if (!file) return; // selector cancelado
+    if (!orden?.placa || !ladoPendiente) {
+      addToast('No se pudo identificar el costado. Vuelve a tocar "Subir".', 'warning');
+      return;
+    }
     await procesarArchivoBase(ladoPendiente, file);
   };
 
@@ -1586,6 +1597,7 @@ export default function DetalleOrden() {
         <div className="side-photos-grid">
           {LADOS_FICHA.map((lado) => {
             const foto = fotosBase?.[lado.key] || orden.fotosLados?.[lado.key];
+            const ocupado = procesandoLado === lado.key;
             return (
               <div key={lado.key} className="side-photo-card">
                 <div className="side-photo-header">
@@ -1613,8 +1625,10 @@ export default function DetalleOrden() {
                     type="button"
                     onClick={() => setCamaraLado(lado.key)}
                     title="Tomar esta fotografía con la cámara"
+                    disabled={ocupado}
                     style={{
                       width: '100%',
+                      gridColumn: ocupado ? '1 / -1' : 'auto',
                       padding: '6px 6px',
                       fontSize: 11,
                       fontWeight: 700,
@@ -1626,11 +1640,13 @@ export default function DetalleOrden() {
                       border: '1px solid var(--color-border)',
                       background: 'var(--color-bg-card)',
                       color: 'var(--color-text-secondary)',
-                      cursor: 'pointer'
+                      cursor: ocupado ? 'default' : 'pointer',
+                      opacity: ocupado ? 0.75 : 1
                     }}
                   >
-                    <IconoMascara src="/iconos/camara-fotografica.png" size={12} /> Cámara
+                    <IconoMascara src="/iconos/camara-fotografica.png" size={12} /> {ocupado ? 'Procesando…' : 'Cámara'}
                   </button>
+                  {!ocupado && (
                   <button
                     type="button"
                     onClick={() => actualizarFotoBase(lado.key, false)}
@@ -1653,6 +1669,7 @@ export default function DetalleOrden() {
                   >
                     <TbUpload size={12} /> Subir
                   </button>
+                  )}
                 </div>
               </div>
             );
