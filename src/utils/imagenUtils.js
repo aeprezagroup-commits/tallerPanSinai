@@ -8,13 +8,68 @@ const MAX_DIMENSION = 1280;
 const UMBRAL_JPEG_DIRECTO = 1.5 * 1024 * 1024;
 /** Tiempo máximo que la app espera una foto antes de avisar al operario. */
 const TIEMPO_MAX_PROCESO_MS = 45000;
+/** Las fotos HEIC bajan un decodificador WASM pesado: se les da más margen. */
+const TIEMPO_MAX_PROCESO_HEIC_MS = 120000;
+/** Si createImageBitmap no responde a tiempo, se cae a la vía <img>. */
+const TIEMPO_DECODE_MS = 12000;
+/** Última vía de decodificación: tampoco se le permite colgarse. */
+const TIEMPO_DECODE_IMG_MS = 25000;
 const MENSAJE_FOTO_TARDIA =
   'La foto tardó demasiado en procesarse. Prueba con otra imagen o vuelve a tomarla.';
+const MENSAJE_FOTO_HEIC_TARDIA =
+  'Esta foto está en formato HEIC y tardó demasiado en convertirse. Inténtalo de nuevo ' +
+  '(la segunda vez va más rápido) o elige una foto JPG / tómala con la cámara.';
 
 function esArchivoHeic(file) {
   const tipo = String(file?.type || '').toLowerCase();
   const nombre = String(file?.name || '').toLowerCase();
   return tipo.includes('heic') || tipo.includes('heif') || /\.(heic|heif)$/i.test(nombre);
+}
+
+/**
+ * ¿La foto es HEIC/HEIF?
+ *
+ * Se mira primero el tipo y el nombre (rápido) y, si no dicen nada, las
+ * primeras bytes del archivo: el celular a veces entrega la foto con el tipo
+ * MIME vacío y con ese dato solo no se sabría que hay que convertirla.
+ *
+ * @param {File|Blob} file
+ * @returns {Promise<boolean>}
+ */
+async function esHeic(file) {
+  if (esArchivoHeic(file)) return true;
+  try {
+    const cabecera = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+    let texto = '';
+    for (let i = 0; i < cabecera.length; i += 1) texto += String.fromCharCode(cabecera[i]);
+    const marca = texto.slice(texto.indexOf('ftyp') + 4, texto.indexOf('ftyp') + 8).toLowerCase();
+    if (['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis'].includes(marca)) return true;
+    // Contenedor HEIF genérico: se acepta sólo si declara heic/heif entre sus
+    // marcas compatibles (así un AVIF, que también usa mif1, queda fuera).
+    if (marca === 'mif1' || marca === 'msf1') return /heic|heif/.test(texto.toLowerCase());
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Corre una promesa con tiempo máximo: si no responde, se rechaza con el
+ * error indicado. La tarea original queda abandonada pero con un consumidor,
+ * para que su eventual fallo no quede sin manejar.
+ *
+ * @param {Promise<any>} promesa
+ * @param {number} ms tiempo máximo en milisegundos
+ * @param {Error} error con el que se rechaza al agotarse el tiempo
+ * @returns {Promise<any>}
+ */
+function conLimite(promesa, ms, error) {
+  let reloj = null;
+  const limite = new Promise((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(error), ms);
+  });
+  promesa.catch(() => {});
+  return Promise.race([promesa, limite]).finally(() => clearTimeout(reloj));
 }
 
 function cargarConImage(blob) {
@@ -37,19 +92,44 @@ function cargarConImage(blob) {
   });
 }
 
-async function decodificarNativo(blob) {
+/**
+ * Decodifica la imagen por la vía más compatible del navegador.
+ *
+ * Cada vía tiene tiempo máximo: en el celular hay fotos (HEIC, o de muy alta
+ * resolución) con las que `createImageBitmap` no responde nunca, y eso dejaba
+ * el proceso colgado sin llegar siquiera al convertidor. Si no responde, se
+ * cae a `<img>`, que además rechaza rápido las fotos que el navegador no sabe
+ * leer (p. ej. HEIC) para pasar de inmediato al convertidor.
+ *
+ * @param {Blob} blob imagen a decodificar
+ * @param {boolean} reducir pedirla ya a lo ancho de MAX_DIMENSION: sólo
+ *   conviene en archivos grandes (casi seguro son fotos de cámara), evita
+ *   decodificar 40 MP en el celular y no amplía las fotos pequeñas
+ * @returns {Promise<CanvasImageSource>}
+ */
+async function decodificarNativo(blob, reducir = false) {
   if (typeof createImageBitmap === 'function') {
     try {
-      const bitmap = await createImageBitmap(blob);
+      const bitmap = await conLimite(
+        createImageBitmap(blob, reducir ? { resizeWidth: MAX_DIMENSION } : undefined),
+        TIEMPO_DECODE_MS,
+        new Error('createImageBitmap no respondió'),
+      );
       if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
         return bitmap;
       }
       if (bitmap && typeof bitmap.close === 'function') bitmap.close();
-    } catch {
-      return await cargarConImage(blob);
+    } catch (err) {
+      if (err?.message === 'createImageBitmap no respondió') {
+        console.warn('[foto] createImageBitmap no respondió en', TIEMPO_DECODE_MS, 'ms: se usa <img>.');
+      }
     }
   }
-  return await cargarConImage(blob);
+  return await conLimite(
+    cargarConImage(blob),
+    TIEMPO_DECODE_IMG_MS,
+    new Error('No se pudo decodificar la imagen'),
+  );
 }
 
 async function convertirConHeicTo(file) {
@@ -139,7 +219,7 @@ function canvasAJpegBlob(canvas, quality = 0.85) {
 async function archivoSinContenido(file) {
   let fuente = null;
   try {
-    fuente = await decodificarNativo(file);
+    fuente = await decodificarNativo(file, file.size > UMBRAL_JPEG_DIRECTO);
     return fuenteSinContenido(fuente);
   } catch {
     return false;
@@ -147,12 +227,12 @@ async function archivoSinContenido(file) {
     if (fuente && typeof fuente.close === 'function') fuente.close();
   }
 }
-async function procesarArchivoAJPEG(file) {
+async function procesarArchivoAJPEG(file, heic = false) {
   if (!file) return file;
 
   const tipo = String(file.type || '').toLowerCase();
   const jpgPequenoSinProcesar =
-    !esArchivoHeic(file) &&
+    !heic &&
     (tipo === 'image/jpeg' || tipo === 'image/jpg') &&
     file.size > 0 &&
     file.size <= UMBRAL_JPEG_DIRECTO;
@@ -168,25 +248,19 @@ async function procesarArchivoAJPEG(file) {
   }
 
   let fuente = null;
+  const grande = file.size > UMBRAL_JPEG_DIRECTO;
 
-  if (esArchivoHeic(file)) {
+  if (heic) {
     try {
-      fuente = await decodificarNativo(file);
+      fuente = await decodificarNativo(file, grande);
     } catch {
       const jpegBlob = await convertirHeicABlob(file);
-      fuente = await decodificarNativo(jpegBlob);
+      fuente = await decodificarNativo(jpegBlob, jpegBlob.size > UMBRAL_JPEG_DIRECTO);
     }
   } else {
-    try {
-      fuente = await decodificarNativo(file);
-    } catch (errNativo) {
-      try {
-        const jpegBlob = await convertirHeicABlob(file);
-        fuente = await decodificarNativo(jpegBlob);
-      } catch {
-        throw errNativo;
-      }
-    }
+    // Se sabe que no es HEIC: reintentar con el convertidor HEIC sólo
+    // descargaría megas de WASM para terminar fallando igual.
+    fuente = await decodificarNativo(file, grande);
   }
 
   try {
@@ -235,34 +309,21 @@ async function procesarArchivoAJPEG(file) {
 }
 
 /**
- * Protege el procesamiento contra bloqueos (decodificadores HEIC pesados,
- * imágenes de muy alta resolución): si no responde en el tiempo máximo, el
- * operario recibe un aviso en lugar de una tarjeta que se queda en
- * "Procesando…" para siempre.
- *
- * @param {Promise<any>} promesa tarea de procesamiento
- * @param {number} ms tiempo máximo en milisegundos
- * @returns {Promise<any>}
- */
-function conLimiteDeTiempo(promesa, ms) {
-  let reloj = null;
-  const limite = new Promise((_, rechazar) => {
-    reloj = setTimeout(() => rechazar(new ErrorFoto(MENSAJE_FOTO_TARDIA)), ms);
-  });
-  // Si gana el límite, la tarea original sigue en marcha: se le pone un
-  // consumidor para que su eventual fallo no quede sin manejar.
-  promesa.catch(() => {});
-  return Promise.race([promesa, limite]).finally(() => clearTimeout(reloj));
-}
-
-/**
  * Convierte cualquier imagen a JPEG listo para guardar, descartando las que
  * llegan sin contenido. Nunca debe quedar sin respuesta: el llamador muestra
- * el estado "Procesando…" mientras corre.
+ * el estado "Procesando…" mientras corre y, si el proceso no termina a tiempo,
+ * el operario recibe un aviso claro en lugar de una tarjeta que se queda
+ * "Procesando…" para siempre.
  *
  * @param {File|Blob} file imagen de origen
  * @returns {Promise<File|Blob>} JPEG (o el archivo original si ya es JPEG pequeño)
  */
 export async function archivoAJPEG(file) {
-  return conLimiteDeTiempo(procesarArchivoAJPEG(file), TIEMPO_MAX_PROCESO_MS);
+  if (!file) return file;
+  const heic = await esHeic(file);
+  return await conLimite(
+    procesarArchivoAJPEG(file, heic),
+    heic ? TIEMPO_MAX_PROCESO_HEIC_MS : TIEMPO_MAX_PROCESO_MS,
+    new ErrorFoto(heic ? MENSAJE_FOTO_HEIC_TARDIA : MENSAJE_FOTO_TARDIA),
+  );
 }
