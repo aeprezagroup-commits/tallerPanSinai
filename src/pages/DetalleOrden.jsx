@@ -236,7 +236,7 @@ export default function DetalleOrden() {
         );
         return;
       }
-      const { registro: nuevo, errores } = await guardarFotosBase(
+      const { registro: nuevo, errores, guardadoEnNube, motivoNube } = await guardarFotosBase(
         orden.placa,
         { [lado]: fileJPEG },
         currentUser?.nombre || ''
@@ -247,6 +247,12 @@ export default function DetalleOrden() {
           `No se subió: ${errores.join(', ')}. Se conservó la foto anterior.`,
           'error',
           7000
+        );
+      } else if (guardadoEnNube === false) {
+        addToast(
+          `La foto se guardó sólo en este dispositivo (${motivoNube || 'no se pudo guardar en la nube'}): no quedará visible para los demás.`,
+          'warning',
+          8000
         );
       } else {
         addToast('Base fotográfica del vehículo actualizada', 'success');

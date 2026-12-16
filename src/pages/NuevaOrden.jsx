@@ -700,7 +700,7 @@ export default function NuevaOrden() {
         if (valor) cambiosLados[lado] = valor;
       }
       if (placaLimpia && Object.keys(cambiosLados).length > 0) {
-        const { errores } = await guardarFotosBase(
+        const { errores, guardadoEnNube, motivoNube } = await guardarFotosBase(
           placaLimpia,
           cambiosLados,
           currentUser?.nombre || ''
@@ -710,6 +710,12 @@ export default function NuevaOrden() {
             `No se subieron: ${errores.join(', ')}. Se conservaron las fotos anteriores.`,
             'warning',
             7000
+          );
+        } else if (guardadoEnNube === false) {
+          addToast(
+            `Las fotos se guardaron sólo en este dispositivo (${motivoNube || 'no se pudo guardar en la nube'}): no quedarán visibles para los demás.`,
+            'warning',
+            8000
           );
         } else {
           addToast('Fotos de la unidad actualizadas.', 'success');

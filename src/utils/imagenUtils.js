@@ -78,7 +78,7 @@ export async function esFotoHeic(file) {
  * @param {Error} error con el que se rechaza al agotarse el tiempo
  * @returns {Promise<any>}
  */
-function conLimite(promesa, ms, error) {
+export function conLimite(promesa, ms, error) {
   let reloj = null;
   const limite = new Promise((_, rechazar) => {
     reloj = setTimeout(() => rechazar(error), ms);

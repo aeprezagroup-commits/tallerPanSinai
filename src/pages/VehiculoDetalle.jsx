@@ -288,7 +288,17 @@ export default function VehiculoDetalle() {
         const res = await guardarFotosBase(vehiculo.placa, cambios, currentUser);
         setFotos(res?.registro || {});
         if (res?.errores?.length) {
-          addToast(`No se pudo guardar ${etiqueta}: se conservó la foto anterior.`, 'error');
+          addToast(
+            `No se pudo guardar la foto: ${res.errores.join(', ')}. Se conservó la foto anterior.`,
+            'error',
+            7000
+          );
+        } else if (res?.guardadoEnNube === false) {
+          addToast(
+            `La foto se guardó sólo en este dispositivo (${res.motivoNube || 'no se pudo guardar en la nube'}): no quedará visible para los demás.`,
+            'warning',
+            8000
+          );
         } else {
           addToast(`Foto ${etiqueta} de ${vehiculo.placa} actualizada.`, 'success');
         }
@@ -342,7 +352,15 @@ export default function VehiculoDetalle() {
     try {
       const res = await guardarFotosBase(vehiculo.placa, { [lado]: '' }, currentUser);
       setFotos(res?.registro || {});
-      addToast(`Foto ${etiqueta} de ${vehiculo.placa} eliminada.`, 'success');
+      if (res?.guardadoEnNube === false) {
+        addToast(
+          `La foto se quitó sólo en este dispositivo (${res.motivoNube || 'no se pudo guardar en la nube'}): seguirá visible para los demás.`,
+          'warning',
+          8000
+        );
+      } else {
+        addToast(`Foto ${etiqueta} de ${vehiculo.placa} eliminada.`, 'success');
+      }
     } catch (e2) {
       addToast(e2.message || 'No se pudo eliminar la foto.', 'error');
     } finally {

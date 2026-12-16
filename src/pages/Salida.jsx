@@ -157,7 +157,7 @@ export default function Salida() {
         );
         return;
       }
-      const { registro, errores } = await guardarFotosBase(
+      const { registro, errores, guardadoEnNube, motivoNube } = await guardarFotosBase(
         ordenActual.placa,
         { [lado]: fileJPEG },
         currentUser?.nombre || ''
@@ -167,6 +167,12 @@ export default function Salida() {
           `No se actualizó: ${errores.join(', ')}. Se conservó la foto anterior.`,
           'warning',
           7000
+        );
+      } else if (guardadoEnNube === false) {
+        addToast(
+          `La foto se guardó sólo en este dispositivo (${motivoNube || 'no se pudo guardar en la nube'}): no quedará visible para los demás.`,
+          'warning',
+          8000
         );
       } else {
         setFotosBase((prev) => ({ ...prev, ...registro }));

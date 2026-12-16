@@ -261,6 +261,19 @@ export async function mapaEstadoFotos() {
   return { ...mapa };
 }
 
+/**
+ * Causa corta de un fallo de subida para el aviso del operario: el mensaje
+ * que traiga el error (ya redactado en lenguaje claro por storageService) o,
+ * en su defecto, el nombre técnico del fallo.
+ *
+ * @param {any} err
+ * @returns {string} p. ej. "no se pudo leer la foto en el dispositivo (NotReadableError)"
+ */
+function motivoDeError(err) {
+  const texto = String(err?.message || err?.name || 'fallo interno').trim();
+  return texto.length > 110 ? `${texto.slice(0, 107)}…` : texto;
+}
+
 export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
   const key = normalizarPlaca(placa);
   if (!key) throw new Error('Se requiere la placa para actualizar la base fotográfica');
@@ -303,12 +316,12 @@ export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
         const hashNuevo = cambios.hashes && cambios.hashes[lado];
         if (hashNuevo) hashes[lado] = hashNuevo;
       } else {
-        errores.push(lado);
+        errores.push(`${lado} (la preparación de la foto no devolvió resultado)`);
         nuevo[lado] = actual[lado] || '';
       }
     } catch (err) {
       console.error(`Error subiendo foto ${lado} de ${key}:`, err);
-      errores.push(lado);
+      errores.push(`${lado} (${motivoDeError(err)})`);
       nuevo[lado] = actual[lado] || '';
     }
   }
@@ -323,6 +336,11 @@ export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
   nuevo.actualizadoEn = new Date().toISOString();
   nuevo.actualizadoPor = usuario || '';
 
+  // Si la nube rechaza la escritura (sesión sin permiso, documento sobre el
+  // límite de 1 MB o sin conexión) la foto queda sólo en este dispositivo:
+  // se avisa a la pantalla en lugar de fingir que se guardó.
+  let guardadoEnNube = true;
+  let motivoNube = '';
   if (isFirebaseConfigured && db) {
     try {
       await setDoc(doc(db, COLECCION, key), nuevo);
@@ -345,6 +363,11 @@ export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
       }
     } catch (e) {
       console.warn('Error guardando base de fotos en Firebase, usando local:', e);
+      guardadoEnNube = false;
+      motivoNube =
+        e?.code === 'permission-denied'
+          ? 'permiso denegado (cuenta sin permiso de escritura o fotos que exceden el límite del documento)'
+          : motivoDeError(e);
     }
   }
 
@@ -355,7 +378,7 @@ export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
   avisarOyentes(key, nuevo);
   invalidarMapaEstado();
 
-  return { registro: nuevo, errores };
+  return { registro: nuevo, errores, guardadoEnNube, motivoNube };
 }
 
 export async function eliminarFotosVehiculo(placa) {

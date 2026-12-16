@@ -21,10 +21,21 @@ function cargarImagen(file) {
 
 function canvasABlob(canvas, formato, quality) {
   return new Promise((resolve) => {
+    let cerrado = false;
+    const terminar = (valor) => {
+      if (cerrado) return;
+      cerrado = true;
+      clearTimeout(reloj);
+      resolve(valor);
+    };
+    // En algunos celulares toBlob no llama de vuelta: a los 10 s se resuelve
+    // vacío para que el llamador caiga al siguiente formato o al archivo
+    // original, en lugar de dejar la subida colgada para siempre.
+    const reloj = setTimeout(() => terminar(null), 10000);
     try {
-      canvas.toBlob((blob) => resolve(blob), formato, quality);
+      canvas.toBlob((blob) => terminar(blob), formato, quality);
     } catch {
-      resolve(null);
+      terminar(null);
     }
   });
 }

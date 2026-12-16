@@ -1,6 +1,7 @@
 import { ref, uploadBytes, getDownloadURL, deleteObject, listAll } from 'firebase/storage';
 import { storage, isFirebaseConfigured } from './config';
 import { comprimirImagen } from '../services/imageCompressionService';
+import { conLimite } from '../utils/imagenUtils';
 import {
   esModoStorage, perfilActivo, PRESUPUESTO_DOC_FOTOS,
 } from './fotosConfig';
@@ -9,7 +10,10 @@ function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = (err) => reject(err);
+    // Se entrega el error real del dispositivo (p. ej. NotReadableError):
+    // sin él, el operario sólo veía "no se pudo subir" sin causa posible.
+    reader.onerror = () =>
+      reject(reader.error || new Error('el dispositivo no pudo leer el archivo'));
     reader.readAsDataURL(file);
   });
 }
@@ -88,7 +92,21 @@ export async function subirFoto(file, clave, tipo = 'ingreso', opciones = {}) {
   );
 
   if (!esModoStorage()) {
-    return await aDataURLComprimida(file, comprimir, cupo);
+    // Preparar el data URL es todo trabajo local (decodificar + comprimir +
+    // leer): en el celular puede tardar o fallar, y ambos casos tienen que
+    // terminar en un aviso con causa, nunca en silencio ni colgados.
+    try {
+      return await conLimite(
+        aDataURLComprimida(file, comprimir, cupo),
+        30000,
+        new Error('la foto tardó demasiado en prepararse para guardar (30 s)'),
+      );
+    } catch (e) {
+      console.error('No se pudo preparar la foto para guardar en Firestore:', e);
+      throw new Error(
+        e?.message || `no se pudo leer la foto en el dispositivo (${e?.name || 'error interno'})`,
+      );
+    }
   }
 
   if (!isFirebaseConfigured || !storage) {
@@ -130,8 +148,9 @@ export async function subirFoto(file, clave, tipo = 'ingreso', opciones = {}) {
   } catch (error) {
     console.error('Error al subir foto a Firebase Storage:', error);
     throw new Error(
-      'No se pudo subir la foto a Firebase Storage. ' +
-      'Revisa que el proyecto tenga Storage habilitado (plan Blaze) y sus reglas desplegadas.'
+      'No se pudo subir la foto a Firebase Storage' +
+      (error?.code ? ` (${error.code})` : '') +
+      '. Revisa que el proyecto tenga Storage habilitado (plan Blaze) y sus reglas desplegadas.'
     );
   }
 }
