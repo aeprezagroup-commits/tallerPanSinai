@@ -37,6 +37,7 @@ import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSi
 import { formatearMiles, formatoKmEntrada, soloDigitos, filtrarCantidad, filtrarTexto } from '../utils/formato';
 import CameraModal from '../components/CameraModal';
 import { archivoAJPEG } from '../utils/imagenUtils';
+import { hashArchivo, ladoRepetido, mensajeParaOperario } from '../utils/integridadFotos';
 
 function construirActividades(tareas, mecanico = '', areaDefault = 'General') {
   return tareas.map((t, i) => ({
@@ -85,6 +86,10 @@ export default function NuevaOrden() {
   const botonGuardarRef = useRef(null);
   const enviandoRef = useRef(false);
   const urlPorLadoRef = useRef({});
+  // Huellas de las fotos elegidas en esta sesión y de las ya guardadas en la
+  // base: impiden que la misma imagen ocupe dos costados de la unidad.
+  const hashesNuevosRef = useRef({});
+  const hashesBaseRef = useRef({});
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -167,6 +172,8 @@ export default function NuevaOrden() {
   const cargarBaseFotos = useCallback(async (placa) => {
     try {
       const base = await obtenerFotosBase(placa);
+      hashesBaseRef.current = base?.hashes || {};
+      hashesNuevosRef.current = {};
       setFotosLados({
         frontal: base.frontal || '',
         lateralIzquierdo: base.lateralIzquierdo || '',
@@ -336,6 +343,22 @@ export default function NuevaOrden() {
     if (!file) return;
     try {
       const fileJPEG = await archivoAJPEG(file);
+      const hash = await hashArchivo(fileJPEG);
+      const repetidaEn = ladoRepetido(
+        hash,
+        { ...hashesBaseRef.current, ...hashesNuevosRef.current },
+        lado,
+      );
+      if (repetidaEn) {
+        const etiqueta =
+          FOTOS_PERIMETRAL.find((l) => l.key === repetidaEn)?.label || repetidaEn;
+        addToast(
+          `Esta imagen ya está en ${etiqueta}: cada costado necesita la suya.`,
+          'error',
+        );
+        return;
+      }
+      hashesNuevosRef.current = { ...hashesNuevosRef.current, [lado]: hash };
       const url = URL.createObjectURL(fileJPEG);
       const previa = urlPorLadoRef.current[lado];
       if (previa) {
@@ -346,7 +369,13 @@ export default function NuevaOrden() {
       setFotosLadosNuevas(prev => ({ ...prev, [lado]: fileJPEG }));
     } catch (err) {
       console.error(err);
-      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
+      addToast(
+        mensajeParaOperario(
+          err,
+          'No se pudo procesar la imagen seleccionada. Intente con otra foto.',
+        ),
+        'error',
+      );
     }
   };
 
@@ -363,6 +392,7 @@ export default function NuevaOrden() {
     }
     setFotosLados(prev => ({ ...prev, [lado]: '' }));
     setFotosLadosNuevas(prev => ({ ...prev, [lado]: '' }));
+    delete hashesNuevosRef.current[lado];
   };
 
   useEffect(() => () => {

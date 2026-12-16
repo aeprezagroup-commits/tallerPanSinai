@@ -1,3 +1,9 @@
+import {
+  ErrorFoto,
+  fuenteSinContenido,
+  MENSAJE_FOTO_SIN_CONTENIDO,
+} from './integridadFotos';
+
 const MAX_DIMENSION = 1280;
 const UMBRAL_JPEG_DIRECTO = 1.5 * 1024 * 1024;
 
@@ -119,16 +125,41 @@ function canvasAJpegBlob(canvas, quality = 0.85) {
   });
 }
 
+/**
+ * ¿Este archivo llegó sin contenido (foto casi negra)?
+ *
+ * Se decodifica sólo para mirar una miniatura de 32×32: el coste es de
+ * milisegundos y evita que un hueco negro entre en la base como si fuera una
+ * foto válida. Si el navegador no sabe decodificarlo no se bloquea nada.
+ */
+async function archivoSinContenido(file) {
+  let fuente = null;
+  try {
+    fuente = await decodificarNativo(file);
+    return fuenteSinContenido(fuente);
+  } catch {
+    return false;
+  } finally {
+    if (fuente && typeof fuente.close === 'function') fuente.close();
+  }
+}
 export async function archivoAJPEG(file) {
   if (!file) return file;
 
   const tipo = String(file.type || '').toLowerCase();
-  if (
+  const jpgPequenoSinProcesar =
     !esArchivoHeic(file) &&
     (tipo === 'image/jpeg' || tipo === 'image/jpg') &&
     file.size > 0 &&
-    file.size <= UMBRAL_JPEG_DIRECTO
-  ) {
+    file.size <= UMBRAL_JPEG_DIRECTO;
+
+  if (jpgPequenoSinProcesar) {
+    // Se sube tal cual (no compensa un segundo reescalado), pero antes se
+    // descarta si vino sin contenido: es el caso típico de la cámara del
+    // celular, que entrega el primer fotograma antes de que el sensor exponga.
+    if (await archivoSinContenido(file)) {
+      throw new ErrorFoto(MENSAJE_FOTO_SIN_CONTENIDO);
+    }
     return file;
   }
 
@@ -176,6 +207,12 @@ export async function archivoAJPEG(file) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(fuente, 0, 0, width, height);
+
+    // El canvas ya tiene el resultado final: si quedó plano y oscuro, la foto
+    // de origen no sirve y no se sube.
+    if (fuenteSinContenido(canvas)) {
+      throw new ErrorFoto(MENSAJE_FOTO_SIN_CONTENIDO);
+    }
 
     const blob = await canvasAJpegBlob(canvas, 0.85);
     canvas.width = 0;

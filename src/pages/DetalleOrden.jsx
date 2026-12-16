@@ -34,6 +34,7 @@ import IconoMascara from '../components/IconoMascara';
 import Foto from '../components/Foto';
 import VisorFoto from '../components/VisorFoto';
 import { archivoAJPEG } from '../utils/imagenUtils';
+import { hashArchivo, ladoRepetido, mensajeParaOperario } from '../utils/integridadFotos';
 import CameraModal from '../components/CameraModal';
 
 const ANIO_MAXIMO = new Date().getFullYear() + 1;
@@ -216,6 +217,17 @@ export default function DetalleOrden() {
     if (!file || !orden?.placa || !lado) return;
     try {
       const fileJPEG = await archivoAJPEG(file);
+      const hash = await hashArchivo(fileJPEG);
+      const repetidaEn = ladoRepetido(hash, fotosBase?.hashes, lado);
+      if (repetidaEn) {
+        const etiqueta =
+          LADOS_FICHA.find((l) => l.key === repetidaEn)?.label || repetidaEn;
+        addToast(
+          `Esta imagen ya está en ${etiqueta}: cada costado necesita la suya.`,
+          'error',
+        );
+        return;
+      }
       const { registro: nuevo, errores } = await guardarFotosBase(
         orden.placa,
         { [lado]: fileJPEG },
@@ -233,7 +245,10 @@ export default function DetalleOrden() {
       }
     } catch (err) {
       console.error(err);
-      addToast('Error al actualizar la foto: ' + err.message, 'error');
+      addToast(
+        mensajeParaOperario(err, 'Error al actualizar la foto: ' + err.message),
+        'error',
+      );
     }
   };
 

@@ -27,6 +27,7 @@ import { useAuth } from '../context/AuthContext';
 import IconoMascara from '../components/IconoMascara';
 import Foto from '../components/Foto';
 import VisorFoto from '../components/VisorFoto';
+import { hashArchivo, ladoRepetido, mensajeParaOperario } from '../utils/integridadFotos';
 import { archivoAJPEG } from '../utils/imagenUtils';
 import { reintentarLogo } from '../utils/logoSinai';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
@@ -75,23 +76,6 @@ const Campo = ({ id, label, children, error }) => (
     )}
   </div>
 );
-
-const hashArchivo = async (archivo) => {
-  const buffer = await archivo.arrayBuffer();
-  if (window.crypto && window.crypto.subtle && window.crypto.subtle.digest) {
-    const digest = await window.crypto.subtle.digest('SHA-256', buffer);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  const bytes = new Uint8Array(buffer);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i += 1) {
-    h ^= bytes[i];
-    h = Math.imul(h, 0x01000193);
-  }
-  return `fnv1a-${h >>> 0}-${bytes.length}`;
-};
 
 export default function VehiculoDetalle() {
   const { placa } = useParams();
@@ -252,7 +236,13 @@ export default function VehiculoDetalle() {
       archivoJPEG = await archivoAJPEG(archivo);
     } catch (err) {
       console.error(err);
-      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
+      addToast(
+        mensajeParaOperario(
+          err,
+          'No se pudo procesar la imagen seleccionada. Intente con otra foto.',
+        ),
+        'error',
+      );
       if (fotoInputRef.current) fotoInputRef.current.value = '';
       ladoPendienteRef.current = '';
       return;
@@ -266,15 +256,17 @@ export default function VehiculoDetalle() {
     } catch {
       hash = '';
     }
-    if (hash) {
-      const previos = fotos.hashes || {};
-      const duplicadaEnOtro = Object.keys(previos).some(k => k !== lado && previos[k] && previos[k] === hash);
-      if (duplicadaEnOtro) {
-        addToast('Esta imagen ya está adjunta en otro costado de la unidad.', 'error');
-        if (fotoInputRef.current) fotoInputRef.current.value = '';
-        ladoPendienteRef.current = '';
-        return;
-      }
+    const repetidaEn = ladoRepetido(hash, fotos.hashes, lado);
+    if (repetidaEn) {
+      const etiquetaRepetida =
+        LADOS_FICHA.find((l) => l.key === repetidaEn)?.label || repetidaEn;
+      addToast(
+        `Esta imagen ya está en ${etiquetaRepetida}: cada costado necesita la suya.`,
+        'error',
+      );
+      if (fotoInputRef.current) fotoInputRef.current.value = '';
+      ladoPendienteRef.current = '';
+      return;
     }
 
     if (fotos[lado]) {
