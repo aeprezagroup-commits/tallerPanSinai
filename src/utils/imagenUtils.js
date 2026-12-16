@@ -17,6 +17,9 @@ const TIEMPO_DECODE_IMG_MS = 25000;
 const MENSAJE_FOTO_HEIC_TARDIA =
   'Esta foto está en formato HEIC y tardó demasiado en convertirse. Inténtalo de nuevo ' +
   '(la segunda vez va más rápido) o elige una foto JPG / tómala con la cámara.';
+const MENSAJE_FOTO_SIN_ACCESO =
+  'El celular no entregó la foto para leerla (permiso de lectura perdido). ' +
+  'Vuelve a elegirla desde la galería o tómala con la cámara.';
 
 /**
  * Detalle corto del archivo (formato y tamaño) para los avisos de fallo:
@@ -253,6 +256,22 @@ async function procesarArchivoAJPEG(file, heic = false) {
     return file;
   }
 
+  return await procesarPorCanvas(file, heic);
+}
+
+/**
+ * Decodifica, recorta a MAX_DIMENSION y devuelve un JPEG en memoria.
+ *
+ * Es el camino que siempre pasa por canvas: lo usan las fotos grandes, los
+ * HEIC y también el respaldo cuando el navegador no puede leer los bytes del
+ * archivo original (el celular revoca el permiso de la galería) pero sí
+ * puede decodificarlo como imagen.
+ *
+ * @param {File|Blob} file
+ * @param {boolean} heic
+ * @returns {Promise<File>} JPEG listo para guardar
+ */
+async function procesarPorCanvas(file, heic = false) {
   let fuente = null;
   const grande = file.size > UMBRAL_JPEG_DIRECTO;
 
@@ -315,6 +334,43 @@ async function procesarArchivoAJPEG(file, heic = false) {
 }
 
 /**
+ * Copia la foto a memoria en cuanto entra a la app.
+ *
+ * En el celular, el archivo que entrega el selector de la galería puede
+ * quedar ilegible poco después de elegirlo (el sistema revoca el permiso de
+ * lectura del proveedor de contenido): si el proceso sigue usando ese
+ * archivo, la lectura final falla con "The requested file could not be read".
+ * Tras esta copia, todas las operaciones siguientes (decodificar, hashear,
+ * comprimir, convertir a data URL) se hacen sobre bytes en memoria, que no
+ * se pueden perder.
+ *
+ * Se reintenta una vez: el proveedor puede tardar un instante en entregar
+ * el contenido recién elegido.
+ *
+ * @param {File|Blob} file
+ * @returns {Promise<File>} copia en memoria con el mismo nombre y tipo
+ */
+async function copiaEnMemoria(file) {
+  let ultimoError = null;
+  for (let intento = 0; intento < 2; intento += 1) {
+    try {
+      const bytes = await file.arrayBuffer();
+      if (bytes.byteLength > 0 || file.size === 0) {
+        return new File([bytes], file.name || 'foto', {
+          type: file.type,
+          lastModified: file.lastModified || Date.now(),
+        });
+      }
+      ultimoError = new Error('la foto llegó sin contenido');
+    } catch (err) {
+      ultimoError = err;
+    }
+    if (intento === 0) await new Promise((resolver) => setTimeout(resolver, 300));
+  }
+  throw ultimoError;
+}
+
+/**
  * Convierte cualquier imagen a JPEG listo para guardar, descartando las que
  * llegan sin contenido. Nunca debe quedar sin respuesta: el llamador muestra
  * el estado "Procesando…" mientras corre y, si el proceso no termina a tiempo,
@@ -326,12 +382,32 @@ async function procesarArchivoAJPEG(file, heic = false) {
  */
 export async function archivoAJPEG(file) {
   if (!file) return file;
-  const heic = await esFotoHeic(file);
+
+  // Primer escudo: la galería entrega un archivo que el celular puede volver
+  // ilegible en cualquier momento; se copia a memoria de inmediato y todo el
+  // proceso trabaja sobre la copia.
+  let origen;
+  try {
+    origen = await copiaEnMemoria(file);
+  } catch (err) {
+    // Ni al inicio se pudieron leer los bytes: se intenta re-codificar por
+    // canvas (la decodificación de imagen usa otra vía y suele seguir
+    // funcionando). Si tampoco, se avisa con claridad al operario.
+    console.warn('[foto] no se pudieron leer los bytes de la galería; se re-codifica por canvas:', err);
+    try {
+      return await procesarPorCanvas(file, esArchivoHeic(file));
+    } catch (errCanvas) {
+      if (errCanvas instanceof ErrorFoto) throw errCanvas;
+      throw new ErrorFoto(MENSAJE_FOTO_SIN_ACCESO);
+    }
+  }
+
+  const heic = await esFotoHeic(origen);
   const mensajeTardia = heic
     ? MENSAJE_FOTO_HEIC_TARDIA
-    : `La foto tardó demasiado en procesarse (${detalleFoto(file)}). Prueba con otra imagen o vuelve a tomarla.`;
+    : `La foto tardó demasiado en procesarse (${detalleFoto(origen)}). Prueba con otra imagen o vuelve a tomarla.`;
   return await conLimite(
-    procesarArchivoAJPEG(file, heic),
+    procesarArchivoAJPEG(origen, heic),
     heic ? TIEMPO_MAX_PROCESO_HEIC_MS : TIEMPO_MAX_PROCESO_MS,
     new ErrorFoto(mensajeTardia),
   );
