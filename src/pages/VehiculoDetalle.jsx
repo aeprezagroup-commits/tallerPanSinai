@@ -28,7 +28,7 @@ import IconoMascara from '../components/IconoMascara';
 import Foto from '../components/Foto';
 import VisorFoto from '../components/VisorFoto';
 import { hashArchivo, ladoRepetido, mensajeParaOperario } from '../utils/integridadFotos';
-import { archivoAJPEG } from '../utils/imagenUtils';
+import { archivoAJPEG, esFotoHeic, detalleFoto } from '../utils/imagenUtils';
 import { reintentarLogo } from '../utils/logoSinai';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
 import CameraModal from '../components/CameraModal';
@@ -99,6 +99,7 @@ export default function VehiculoDetalle() {
   // effect, que dispara un render extra en cascada.
   const [fotosPlaca, setFotosPlaca] = useState(placa);
   const [actualizandoLado, setActualizandoLado] = useState('');
+  const [textoProceso, setTextoProceso] = useState('Procesando…');
   const fotoInputRef = useRef(null);
   const ladoPendienteRef = useRef('');
   const [visor, setVisor] = useState(null);
@@ -232,7 +233,11 @@ export default function VehiculoDetalle() {
     // una foto de alta resolución (o convertir un HEIC) puede tardar varios
     // segundos en el celular y, sin este estado, el costado no respondía.
     setActualizandoLado(lado);
+    setTextoProceso('Procesando…');
     try {
+      // Si el celular guarda en HEIC, la conversión es lo que más tarda:
+      // se avisa en la tarjeta para que no parezca que no pasó nada.
+      if (await esFotoHeic(archivo)) setTextoProceso('Convirtiendo HEIC…');
       let archivoJPEG;
       try {
         archivoJPEG = await archivoAJPEG(archivo);
@@ -241,7 +246,7 @@ export default function VehiculoDetalle() {
         addToast(
           mensajeParaOperario(
             err,
-            'No se pudo procesar la imagen seleccionada. Intente con otra foto.',
+            `No se pudo procesar la imagen seleccionada (${detalleFoto(archivo)}). Intente con otra foto.`,
           ),
           'error',
         );
@@ -294,7 +299,7 @@ export default function VehiculoDetalle() {
       // Última red: cualquier fallo inesperado tiene que verse, nunca quedar
       // en silencio (el costado se quedaría sin respuesta para el operario).
       console.error(err);
-      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
+      addToast(`No se pudo procesar la imagen seleccionada (${detalleFoto(archivo)}). Intente con otra foto.`, 'error');
     } finally {
       setActualizandoLado('');
       ladoPendienteRef.current = '';
@@ -318,7 +323,7 @@ export default function VehiculoDetalle() {
     }
     procesarFoto(lado, archivo).catch(err => {
       console.error(err);
-      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
+      addToast(`No se pudo procesar la imagen seleccionada (${detalleFoto(archivo)}). Intente con otra foto.`, 'error');
     });
   };
 
@@ -775,7 +780,7 @@ export default function VehiculoDetalle() {
                         gridColumn: ocupado ? '1 / -1' : 'auto',
                       }}>
                       <IconoMascara src="/iconos/camara-fotografica.png" size={12} />
-                      {ocupado ? 'Procesando…' : 'Cámara'}
+                      {ocupado ? textoProceso : 'Cámara'}
                     </button>
                     {!ocupado && (
                       <button type="button"

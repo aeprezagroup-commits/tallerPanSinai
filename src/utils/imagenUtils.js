@@ -14,11 +14,26 @@ const TIEMPO_MAX_PROCESO_HEIC_MS = 120000;
 const TIEMPO_DECODE_MS = 12000;
 /** Última vía de decodificación: tampoco se le permite colgarse. */
 const TIEMPO_DECODE_IMG_MS = 25000;
-const MENSAJE_FOTO_TARDIA =
-  'La foto tardó demasiado en procesarse. Prueba con otra imagen o vuelve a tomarla.';
 const MENSAJE_FOTO_HEIC_TARDIA =
   'Esta foto está en formato HEIC y tardó demasiado en convertirse. Inténtalo de nuevo ' +
   '(la segunda vez va más rápido) o elige una foto JPG / tómala con la cámara.';
+
+/**
+ * Detalle corto del archivo (formato y tamaño) para los avisos de fallo:
+ * con eso, soporta identificar el problema sin pedir capturas de pantalla.
+ *
+ * @param {File|Blob} file
+ * @returns {string} p. ej. "JPG · 6.1 MB"
+ */
+export function detalleFoto(file) {
+  const tipo = String(file?.type || '').split('/')[1] || '';
+  const nombre = String(file?.name || '');
+  const punto = nombre.lastIndexOf('.');
+  const extension = punto > 0 ? nombre.slice(punto + 1) : '';
+  const formato = (tipo || (extension.length <= 5 ? extension : '') || 'formato desconocido').toUpperCase();
+  const tamano = file?.size ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : 'tamaño desconocido';
+  return `${formato} · ${tamano}`;
+}
 
 function esArchivoHeic(file) {
   const tipo = String(file?.type || '').toLowerCase();
@@ -36,7 +51,7 @@ function esArchivoHeic(file) {
  * @param {File|Blob} file
  * @returns {Promise<boolean>}
  */
-async function esHeic(file) {
+export async function esFotoHeic(file) {
   if (esArchivoHeic(file)) return true;
   try {
     const cabecera = new Uint8Array(await file.slice(0, 64).arrayBuffer());
@@ -186,27 +201,18 @@ function dataUrlABlob(dataUrl) {
 }
 
 function canvasAJpegBlob(canvas, quality = 0.85) {
-  return new Promise((resolve, reject) => {
+  const porCallback = new Promise((resolve) => {
     try {
-      canvas.toBlob((blob) => {
-        if (blob) {
-          resolve(blob);
-          return;
-        }
-        try {
-          resolve(dataUrlABlob(canvas.toDataURL('image/jpeg', quality)));
-        } catch (err) {
-          reject(err);
-        }
-      }, 'image/jpeg', quality);
+      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
     } catch {
-      try {
-        resolve(dataUrlABlob(canvas.toDataURL('image/jpeg', quality)));
-      } catch (err) {
-        reject(err);
-      }
+      resolve(null);
     }
   });
+  // En algunos celulares toBlob no llama de vuelta: a los 10 s se cae al
+  // camino sincrónico (toDataURL) para no dejar el proceso colgado.
+  return conLimite(porCallback, 10000, null)
+    .then((blob) => blob || dataUrlABlob(canvas.toDataURL('image/jpeg', quality)))
+    .catch(() => dataUrlABlob(canvas.toDataURL('image/jpeg', quality)));
 }
 
 /**
@@ -320,10 +326,13 @@ async function procesarArchivoAJPEG(file, heic = false) {
  */
 export async function archivoAJPEG(file) {
   if (!file) return file;
-  const heic = await esHeic(file);
+  const heic = await esFotoHeic(file);
+  const mensajeTardia = heic
+    ? MENSAJE_FOTO_HEIC_TARDIA
+    : `La foto tardó demasiado en procesarse (${detalleFoto(file)}). Prueba con otra imagen o vuelve a tomarla.`;
   return await conLimite(
     procesarArchivoAJPEG(file, heic),
     heic ? TIEMPO_MAX_PROCESO_HEIC_MS : TIEMPO_MAX_PROCESO_MS,
-    new ErrorFoto(heic ? MENSAJE_FOTO_HEIC_TARDIA : MENSAJE_FOTO_TARDIA),
+    new ErrorFoto(mensajeTardia),
   );
 }

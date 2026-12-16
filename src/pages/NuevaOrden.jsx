@@ -36,7 +36,7 @@ import VisorFoto from '../components/VisorFoto';
 import useDatosSinGuardar, { AVISO_DATOS_SIN_GUARDAR } from '../hooks/useDatosSinGuardar';
 import { formatearMiles, formatoKmEntrada, soloDigitos, filtrarCantidad, filtrarTexto } from '../utils/formato';
 import CameraModal from '../components/CameraModal';
-import { archivoAJPEG } from '../utils/imagenUtils';
+import { archivoAJPEG, esFotoHeic, detalleFoto } from '../utils/imagenUtils';
 import { hashArchivo, ladoRepetido, mensajeParaOperario } from '../utils/integridadFotos';
 
 function construirActividades(tareas, mecanico = '', areaDefault = 'General') {
@@ -131,6 +131,7 @@ export default function NuevaOrden() {
   const [fotosLadosNuevas, setFotosLadosNuevas] = useState({});
   const [camaraLado, setCamaraLado] = useState('');
   const [ladoProcesando, setLadoProcesando] = useState('');
+  const [textoProceso, setTextoProceso] = useState('Procesando…');
   const [menuFotoLado, setMenuFotoLado] = useState('');
   const [visor, setVisor] = useState(null);
 
@@ -346,7 +347,10 @@ export default function NuevaOrden() {
     // Estado inmediato: mientras se decodifica/valida la foto (puede tardar
     // en el celular) la tarjeta muestra "Procesando…" en lugar de no responder.
     setLadoProcesando(lado);
+    setTextoProceso('Procesando…');
     try {
+      // En HEIC la conversión es lo más lento: se avisa en la tarjeta.
+      if (await esFotoHeic(file)) setTextoProceso('Convirtiendo HEIC…');
       const fileJPEG = await archivoAJPEG(file);
       const hash = await hashArchivo(fileJPEG);
       const repetidaEn = ladoRepetido(
@@ -377,7 +381,7 @@ export default function NuevaOrden() {
       addToast(
         mensajeParaOperario(
           err,
-          'No se pudo procesar la imagen seleccionada. Intente con otra foto.',
+          `No se pudo procesar la imagen seleccionada (${detalleFoto(file)}). Intente con otra foto.`,
         ),
         'error',
       );
@@ -392,7 +396,7 @@ export default function NuevaOrden() {
     if (!archivo) return; // selector cancelado
     guardarFotoLado(lado, archivo).catch(err => {
       console.error(err);
-      addToast('No se pudo procesar la imagen seleccionada. Intente con otra foto.', 'error');
+      addToast(`No se pudo procesar la imagen seleccionada (${detalleFoto(archivo)}). Intente con otra foto.`, 'error');
     });
   };
 
@@ -1565,7 +1569,7 @@ export default function NuevaOrden() {
                         aria-expanded={menuAbierto}
                         disabled={ocupado}
                       >
-                        <IconoMascara src="/iconos/camara-fotografica.png" size={12} /> {ocupado ? 'Procesando…' : 'Agregar o actualizar foto'}
+                        <IconoMascara src="/iconos/camara-fotografica.png" size={12} /> {ocupado ? textoProceso : 'Agregar o actualizar foto'}
                       </button>
 
                       {foto && (

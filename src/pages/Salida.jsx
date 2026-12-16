@@ -22,7 +22,7 @@ import InspectionCertificateModal from '../components/InspectionCertificateModal
 import IconoMascara from '../components/IconoMascara';
 import Foto from '../components/Foto';
 import VisorFoto from '../components/VisorFoto';
-import { archivoAJPEG } from '../utils/imagenUtils';
+import { archivoAJPEG, esFotoHeic, detalleFoto } from '../utils/imagenUtils';
 import { hashArchivo, ladoRepetido, mensajeParaOperario } from '../utils/integridadFotos';
 import CameraModal from '../components/CameraModal';
 
@@ -61,6 +61,7 @@ export default function Salida() {
   const [cargandoFotos, setCargandoFotos] = useState(false);
   const [visor, setVisor] = useState(null);
   const [actualizandoLado, setActualizandoLado] = useState('');
+  const [textoProceso, setTextoProceso] = useState('Procesando…');
   const fotoInputRef = useRef(null);
   const [camaraLado, setCamaraLado] = useState('');
   const ladoPendienteRef = useRef('');
@@ -140,7 +141,10 @@ export default function Salida() {
     if (!file || !lado || !ordenActual?.placa) return;
 
     setActualizandoLado(lado);
+    setTextoProceso('Procesando…');
     try {
+      // En HEIC la conversión es lo más lento: se avisa en la tarjeta.
+      if (await esFotoHeic(file)) setTextoProceso('Convirtiendo HEIC…');
       const fileJPEG = await archivoAJPEG(file);
       const hash = await hashArchivo(fileJPEG);
       const repetidaEn = ladoRepetido(hash, fotosBase?.hashes, lado);
@@ -171,7 +175,7 @@ export default function Salida() {
     } catch (err) {
       console.error(err);
       addToast(
-        mensajeParaOperario(err, 'Error al actualizar la foto: ' + err.message),
+        mensajeParaOperario(err, `No se pudo procesar la foto (${detalleFoto(file)}). Intente con otra foto.`),
         'error',
       );
     } finally {
@@ -668,7 +672,7 @@ export default function Salida() {
                               justifyContent: 'center', fontSize: 11, padding: '5px 6px'
                             }}
                           >
-                            <IconoMascara src="/iconos/camara-fotografica.png" size={12} /> {ocupado ? 'Procesando…' : 'Cámara'}
+                            <IconoMascara src="/iconos/camara-fotografica.png" size={12} /> {ocupado ? textoProceso : 'Cámara'}
                           </button>
                           {!ocupado && (
                             <button
