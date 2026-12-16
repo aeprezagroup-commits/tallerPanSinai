@@ -20,7 +20,7 @@ import {
   opcionesCatalogo, ANIOS_VEHICULO, obtenerConductores, obtenerRutasPorDepartamento,
 } from '../services/vehiculosService';
 import {
-  obtenerFotosBase, guardarFotosBase, eliminarFotosVehiculo
+  suscribirFotosBase, guardarFotosBase, eliminarFotosVehiculo
 } from '../services/fotosVehiculoService';
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
@@ -138,17 +138,14 @@ export default function VehiculoDetalle() {
   }
 
   useEffect(() => {
-    let vivo = true;
-    // Y si la lectura falla, se avisa en consola en vez de dejar una promesa
-    // sin manejar.
-    obtenerFotosBase(placa)
-      .then((b) => { if (vivo) setFotos(b || {}); })
-      .catch((e) => {
-        console.warn('No se pudieron leer las fotos de la base:', e);
-        if (vivo) setFotos({});
-      })
-      .finally(() => { if (vivo) setCargandoFotos(false); });
-    return () => { vivo = false; };
+    // Pinta al instante con lo último visto (memoria/espejo local) y revalida
+    // con Firestore en segundo plano; si el registro cambia, vuelve a avisar.
+    // Si no hay nada y la red falla, el servicio limpia el estado para no
+    // dejar el esqueleto girando para siempre.
+    return suscribirFotosBase(placa, (b) => {
+      setFotos(b || {});
+      setCargandoFotos(false);
+    });
   }, [placa]);
 
   const setCampo = (campo, valor) => {

@@ -17,7 +17,7 @@ import {
   TbPlus,
 } from '../icons';
 import { escucharOrdenIndividual, actualizarOrden, eliminarOrden, cambiarEstado, finalizarTrabajo, reactivarOrden, agregarActividad, actualizarActividad, TRANSICIONES_VALIDAS, formatoOT } from '../firebase/ordenesService';
-import { obtenerFotosBase, guardarFotosBase } from '../services/fotosVehiculoService';
+import { suscribirFotosBase, guardarFotosBase } from '../services/fotosVehiculoService';
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { puedeVerOrden, puedeModificarOrden, ordenCompleta, puedeReactivarOrden, puedeCambiarEstadoActividad, apoyosDeOrden } from '../services/permisosService';
@@ -192,13 +192,12 @@ export default function DetalleOrden() {
   };
 
   useEffect(() => {
-    let cancelado = false;
-    if (!orden?.placa) return () => { cancelado = true; };
-    obtenerFotosBase(orden.placa)
-      .then(base => { if (!cancelado) setFotosBase(base); })
-      .catch(err => console.warn('Error cargando base fotográfica:', err))
-      .finally(() => { if (!cancelado) setBaseDePlaca(orden.placa); });
-    return () => { cancelado = true; };
+    if (!orden?.placa) return undefined;
+    // Pintado inmediato con lo último visto + revalidación en segundo plano.
+    return suscribirFotosBase(orden.placa, (base) => {
+      setFotosBase(base);
+      setBaseDePlaca(orden.placa);
+    });
   }, [orden?.placa]);
 
   const cargandoBase = Boolean(orden?.placa) && baseDePlaca !== orden.placa;

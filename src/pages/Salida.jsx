@@ -10,7 +10,7 @@ import {
   TbAlertCircle,
 } from '../icons';
 import { escucharOrdenes, cerrarOrden, marcarListoParaEntrega } from '../firebase/ordenesService';
-import { guardarFotosBase, obtenerFotosBase } from '../services/fotosVehiculoService';
+import { guardarFotosBase, suscribirFotosBase } from '../services/fotosVehiculoService';
 import { obtenerConductores } from '../services/vehiculosService';
 import { useToast } from '../components/ToastContext';
 import useDatosSinGuardar from '../hooks/useDatosSinGuardar';
@@ -119,15 +119,11 @@ export default function Salida() {
 
   useEffect(() => {
     if (!claveFotos) return undefined;
-    let vivo = true;
-    obtenerFotosBase(claveFotos)
-      .then((reg) => { if (vivo) setFotosBase(reg || {}); })
-      .catch((e) => {
-        console.warn('No se pudieron leer las fotos de la base:', e);
-        if (vivo) setFotosBase({});
-      })
-      .finally(() => { if (vivo) setCargandoFotos(false); });
-    return () => { vivo = false; };
+    // Pintado inmediato con lo último visto + revalidación en segundo plano.
+    return suscribirFotosBase(claveFotos, (reg) => {
+      setFotosBase(reg || {});
+      setCargandoFotos(false);
+    });
   }, [claveFotos]);
 
   const pedirFotoLado = (lado, desdeCamara = false) => {

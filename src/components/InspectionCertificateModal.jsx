@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TbPrinter, TbX, TbCircleCheck, TbShieldCheck, TbClipboardList } from '../icons';
 import { generarCertificadoAuditoria } from '../services/diagnosticService';
 import { apoyosDeOrden } from '../services/permisosService';
-import { obtenerFotosBase } from '../services/fotosVehiculoService';
+import { suscribirFotosBase } from '../services/fotosVehiculoService';
 import ModalPortal from './ModalPortal';
 import Foto from './Foto';
 import { reintentarLogo } from '../utils/logoSinai';
@@ -201,14 +201,10 @@ export default function InspectionCertificateModal({ isOpen, onClose, orden }) {
 
   useEffect(() => {
     if (!isOpen || !orden?.placa) return undefined;
-    let vivo = true;
-    obtenerFotosBase(orden.placa)
-      .then((reg) => { if (vivo) setFotoFrontal(reg?.frontal || ''); })
-      .catch((e) => {
-        console.warn('No se pudo leer la foto frontal:', e);
-        if (vivo) setFotoFrontal('');
-      });
-    return () => { vivo = false; };
+    // Pintado inmediato con lo último visto + revalidación en segundo plano.
+    return suscribirFotosBase(orden.placa, (reg) => {
+      setFotoFrontal(reg?.frontal || '');
+    });
   }, [isOpen, orden?.placa]);
 
   if (!isOpen || !orden) return null;

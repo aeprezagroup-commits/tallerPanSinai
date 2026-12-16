@@ -58,21 +58,150 @@ function borrarLocal(placa) {
   }
 }
 
-export async function obtenerFotosBase(placa) {
+// --- Caché de lectura ----------------------------------------------------
+// Cada registro trae las 4 fotos en base64 (70–244 KB) y Firestore lo entrega
+// entero en cada lectura. Sin caché, cada pantalla que mostraba fotos volvía a
+// bajar el mismo documento en cada montaje.
+//
+//  * memoria: vive con la pestaña (TTL de 60 s): entrar y salir de la ficha
+//    no toca la red;
+//  * espejo local: se escribe en cada lectura y guardado, de modo que un
+//    arranque frío pinta al instante lo último visto mientras Firestore
+//    revalida en segundo plano (ver suscribirFotosBase).
+const TTL_MEMORIA_MS = 60_000;
+const memoria = new Map(); // clave normalizada -> { registro, leidoEn }
+const oyentes = new Map(); // clave normalizada -> Set<callback>
+
+function clonarRegistro(reg) {
+  return reg ? { ...reg, hashes: { ...(reg.hashes || {}) } } : reg;
+}
+
+/** Un registro "con contenido" es uno que alguien guardó alguna vez. */
+function registroConContenido(reg) {
+  return Boolean(reg && reg.actualizadoEn);
+}
+
+function enMemoria(key) {
+  const entrada = memoria.get(key);
+  return entrada && Date.now() - entrada.leidoEn < TTL_MEMORIA_MS
+    ? entrada.registro
+    : null;
+}
+
+function ponerEnMemoria(key, reg) {
+  memoria.set(key, { registro: clonarRegistro(reg), leidoEn: Date.now() });
+}
+
+function invalidarMapaEstado() {
+  mapaFotosCache = { mapa: null, leidoEn: 0 };
+}
+
+function avisarOyentes(key, reg) {
+  const set = oyentes.get(key);
+  if (!set) return;
+  for (const cb of set) {
+    try {
+      cb(clonarRegistro(reg));
+    } catch (e) {
+      console.warn('Error avisando un cambio de fotos:', e);
+    }
+  }
+}
+
+export async function obtenerFotosBase(placa, { forzarRed = false } = {}) {
   if (!placa) return registroVacio('');
   const key = normalizarPlaca(placa);
+
+  // Memoria fresca (misma pestaña, < 60 s). `forzarRed` la salta: las
+  // escrituras necesitan el estado real antes de fusionar cambios.
+  if (!forzarRed) {
+    const cache = enMemoria(key);
+    if (cache) return clonarRegistro(cache);
+  }
+
   if (isFirebaseConfigured && db) {
     try {
       const snap = await getDoc(doc(db, COLECCION, key));
       const reg = snap.exists() ? { placa: key, ...snap.data() } : registroVacio(key);
       contarLectura(aproximarBytes(reg));
-      return reg;
+      ponerEnMemoria(key, reg);
+      guardarLocal(reg); // espejo para el próximo arranque frío
+      avisarOyentes(key, reg);
+      return clonarRegistro(reg);
     } catch (e) {
       console.warn('Error leyendo base de fotos en Firebase, usando local:', e);
       return leerLocal(key);
     }
   }
   return leerLocal(key);
+}
+
+/**
+ * Lee la base fotográfica de una placa y mantiene la vista al día.
+ *
+ * A diferencia de `obtenerFotosBase`, pinta **al instante** con lo último
+ * conocido (memoria o espejo local) y en segundo plano revalida con Firestore:
+ * si el registro cambió (otro usuario, otra pestaña) vuelve a avisar. Así las
+ * fotos no esperan la red en cada montaje.
+ *
+ * @param {string} placa
+ * @param {(registro: object) => void} cb se llama con cada versión nueva
+ * @returns {() => void} cancelar la suscripción
+ */
+export function suscribirFotosBase(placa, cb) {
+  const key = normalizarPlaca(placa);
+  if (!key) {
+    cb(registroVacio(''));
+    return () => {};
+  }
+
+  // 1) Pintado inmediato con lo último visto, aunque tenga más de 60 s:
+  //    mejor la última foto conocida que un hueco vacío mientras hay red.
+  let ultimo = memoria.get(key)?.registro || leerLocal(key);
+  if (registroConContenido(ultimo)) {
+    cb(clonarRegistro(ultimo));
+  } else {
+    ultimo = null;
+  }
+
+  // 2) Revalidación: sin memoria fresca Firestore responde y, además de
+  //    resolver, avisa a los oyentes de la placa.
+  let vivo = true;
+  obtenerFotosBase(key)
+    .then((reg) => {
+      if (!vivo || !reg) return;
+      if (!ultimo || reg.actualizadoEn !== ultimo.actualizadoEn) {
+        ultimo = reg;
+        cb(reg);
+      }
+    })
+    .catch((e) => {
+      console.warn('No se pudieron leer las fotos de la base:', e);
+      // Sin nada que mostrar se limpia el estado (como antes), para no
+      // dejar el esqueleto girando para siempre ante un fallo de red.
+      if (vivo && !ultimo) cb(registroVacio(key));
+    });
+
+  // 3) Cualquier lectura posterior (esta u otra pantalla) actualiza la vista.
+  const notificar = (reg) => {
+    if (!vivo) return;
+    if (!ultimo || reg.actualizadoEn !== ultimo.actualizadoEn) {
+      ultimo = reg;
+      cb(reg);
+    }
+  };
+  let set = oyentes.get(key);
+  if (!set) {
+    set = new Set();
+    oyentes.set(key, set);
+  }
+  set.add(notificar);
+
+  return () => {
+    vivo = false;
+    set.delete(notificar);
+    if (!set.size) oyentes.delete(key);
+  };
 }
 
 function estadoDesdeRegistro(registro) {
@@ -85,8 +214,21 @@ function estadoDesdeRegistro(registro) {
   };
 }
 
+// El mapa de estado (¿qué vehículos tienen sus 4 fotos?) se calcula
+// recorriendo TODA la colección con todas las fotos: sin esta caché, cada
+// cambio de sección en Administración volvía a descargar la flota entera.
+let mapaFotosCache = { mapa: null, leidoEn: 0 };
+const TTL_MAPA_MS = 60_000;
+
 export async function mapaEstadoFotos() {
+  if (mapaFotosCache.mapa && Date.now() - mapaFotosCache.leidoEn < TTL_MAPA_MS) {
+    return { ...mapaFotosCache.mapa };
+  }
+
   const mapa = {};
+  // Si Firestore falla, el resultado (solo espejo local) es degradado: se
+  // devuelve como antes pero sin cachearlo, para reintentar en la próxima.
+  let cacheable = true;
 
   if (isFirebaseConfigured && db) {
     try {
@@ -98,9 +240,11 @@ export async function mapaEstadoFotos() {
         mapa[d.id] = estadoDesdeRegistro({ ...dato, placa: d.id });
       });
       contarLectura(aproximarBytes(crudos)); 
-      return mapa;
+      mapaFotosCache = { mapa, leidoEn: Date.now() };
+      return { ...mapa };
     } catch (e) {
       console.warn('Error leyendo estado fotográfico de la flota:', e);
+      cacheable = false;
     }
   }
 
@@ -113,14 +257,17 @@ export async function mapaEstadoFotos() {
   } catch (e) {
     console.warn('Error leyendo estado fotográfico local:', e);
   }
-  return mapa;
+  if (cacheable) mapaFotosCache = { mapa, leidoEn: Date.now() };
+  return { ...mapa };
 }
 
 export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
   const key = normalizarPlaca(placa);
   if (!key) throw new Error('Se requiere la placa para actualizar la base fotográfica');
 
-  const actual = await obtenerFotosBase(key);
+  // Lectura sin caché: es una lectura-escritura y debe partir del estado real
+  // de Firestore para no devolver fotos de otros usuarios al fusionar.
+  const actual = await obtenerFotosBase(key, { forzarRed: true });
   const nuevo = { ...actual, placa: key };
   const hashes = { ...actual.hashes };
   const errores = [];
@@ -198,11 +345,15 @@ export async function guardarFotosBase(placa, cambios = {}, usuario = '') {
       }
     } catch (e) {
       console.warn('Error guardando base de fotos en Firebase, usando local:', e);
-      guardarLocal(nuevo);
     }
-  } else {
-    guardarLocal(nuevo);
   }
+
+  // Cualquier camino de guardado deja la memoria, el espejo local y el mapa
+  // de estado al día, y avisa a las pantallas suscritas a esta placa.
+  ponerEnMemoria(key, nuevo);
+  guardarLocal(nuevo);
+  avisarOyentes(key, nuevo);
+  invalidarMapaEstado();
 
   return { registro: nuevo, errores };
 }
@@ -257,6 +408,8 @@ export async function eliminarFotosVehiculo(placa) {
   }
 
   borrarLocal(key);
+  memoria.delete(key);
+  invalidarMapaEstado();
 
   registrarBitacora({
     tipo: TIPOS_BITACORA.FOTO,
