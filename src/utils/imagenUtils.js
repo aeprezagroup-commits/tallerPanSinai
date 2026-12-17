@@ -8,8 +8,13 @@ const MAX_DIMENSION = 1280;
 const UMBRAL_JPEG_DIRECTO = 1.5 * 1024 * 1024;
 /** Tiempo máximo que la app espera una foto antes de avisar al operario. */
 const TIEMPO_MAX_PROCESO_MS = 45000;
-/** Las fotos HEIC bajan un decodificador WASM pesado: se les da más margen. */
-const TIEMPO_MAX_PROCESO_HEIC_MS = 120000;
+/**
+ * Techo absoluto del proceso HEIC. Los pasos internos ya tienen su propio
+ * tiempo máximo (4 s de decodificación nativa + 45 s de conversión + 25 s de
+ * la vía `<img>`), así que este valor sólo cubre lo que ninguno alcanza a
+ * frenar: garantiza que el operario nunca espera dos minutos por una foto.
+ */
+const TIEMPO_MAX_PROCESO_HEIC_MS = 90000;
 /** Si createImageBitmap no responde a tiempo, se cae a la vía <img>. */
 const TIEMPO_DECODE_MS = 12000;
 /** Última vía de decodificación: tampoco se le permite colgarse. */
