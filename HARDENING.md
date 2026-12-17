@@ -52,7 +52,7 @@ Las brechas restantes son de tipo **organizacional y operacional**, no de códig
 
 ### 2.1 Content-Security-Policy (nuevo)
 
-**Archivo:** `firebase.json:43-46`
+**Archivo:** `firebase.json:47-49`
 
 Se añadió la directiva CSP que faltaba — era la **única cabecera de seguridad ausente**
 (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` y
@@ -60,7 +60,7 @@ Se añadió la directiva CSP que faltaba — era la **única cabecera de segurid
 
 ```
 default-src 'self'
-script-src 'self' 'wasm-unsafe-eval'
+script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'
 style-src 'self' 'unsafe-inline' https://fonts.googleapis.com
 font-src 'self' https://fonts.gstatic.com data:
 img-src 'self' data: blob: https://firebasestorage.googleapis.com
@@ -78,6 +78,7 @@ upgrade-insecure-requests
 |---|---|
 | `script-src 'self'` | `index.html:24` sólo carga un módulo externo; **sin scripts inline**, por lo que no se requiere `'unsafe-inline'` ni nonce |
 | `'wasm-unsafe-eval'` | `heic-to`/`heic2any` (`src/utils/imagenUtils.js:46,59`) compilan WebAssembly; sin este token la subida de fotos iPhone se rompería |
+| `'unsafe-eval'` en `script-src` | Los convertidores HEIC ejecutan su decodificador WASM **dentro de workers blob** que usan `new Function`; sin este token el navegador los bloqueaba en producción: `heic-to` fallaba y `heic2any` **se colgaba indefinidamente** (dejando la subida en 120 s). Concesión acordada: la app no usa `eval` en código propio, sólo estos decodificadores de terceros |
 | `'unsafe-inline'` en `style-src` | React aplica estilos inline masivamente; es la concesión habitual y de riesgo bajo (no permite ejecución de scripts) |
 | `img-src … data: blob:` | Fotos almacenadas como DataURL y previsualizaciones con `URL.createObjectURL` |
 | ~~`api.qrserver.com`~~ | **Eliminado**: el QR se genera localmente desde esta iteración (§2.4) |
