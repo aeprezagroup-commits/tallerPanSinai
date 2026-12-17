@@ -14,9 +14,17 @@ const TIEMPO_MAX_PROCESO_HEIC_MS = 120000;
 const TIEMPO_DECODE_MS = 12000;
 /** Última vía de decodificación: tampoco se le permite colgarse. */
 const TIEMPO_DECODE_IMG_MS = 25000;
+/**
+ * En algunos celulares `createImageBitmap` nunca responde con HEIC: se le da
+ * poco tiempo y se pasa de inmediato a `<img>`, que sí lo decodifica donde el
+ * navegador lo soporta. Así una espera infinita no retrasa toda la subida.
+ */
+const TIEMPO_DECODE_HEIC_MS = 4000;
+/** El convertidor (decodificador WASM + reencodado) tampoco se cuelga. */
+const TIEMPO_CONVERSION_HEIC_MS = 45000;
 const MENSAJE_FOTO_HEIC_TARDIA =
-  'Esta foto está en formato HEIC y tardó demasiado en convertirse. Inténtalo de nuevo ' +
-  '(la segunda vez va más rápido) o elige una foto JPG / tómala con la cámara.';
+  'Esta foto está en formato HEIC y la conversión no terminó a tiempo. ' +
+  'Tómala con la cámara o elige una foto JPG.';
 const MENSAJE_FOTO_SIN_ACCESO =
   'El celular no entregó la foto para leerla (permiso de lectura perdido). ' +
   'Vuelve a elegirla desde la galería o tómala con la cámara.';
@@ -125,12 +133,12 @@ function cargarConImage(blob) {
  *   decodificar 40 MP en el celular y no amplía las fotos pequeñas
  * @returns {Promise<CanvasImageSource>}
  */
-async function decodificarNativo(blob, reducir = false) {
+async function decodificarNativo(blob, reducir = false, msBitmap = TIEMPO_DECODE_MS) {
   if (typeof createImageBitmap === 'function') {
     try {
       const bitmap = await conLimite(
         createImageBitmap(blob, reducir ? { resizeWidth: MAX_DIMENSION } : undefined),
-        TIEMPO_DECODE_MS,
+        msBitmap,
         new Error('createImageBitmap no respondió'),
       );
       if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
@@ -139,7 +147,7 @@ async function decodificarNativo(blob, reducir = false) {
       if (bitmap && typeof bitmap.close === 'function') bitmap.close();
     } catch (err) {
       if (err?.message === 'createImageBitmap no respondió') {
-        console.warn('[foto] createImageBitmap no respondió en', TIEMPO_DECODE_MS, 'ms: se usa <img>.');
+        console.warn('[foto] createImageBitmap no respondió en', msBitmap, 'ms: se usa <img>.');
       }
     }
   }
@@ -187,7 +195,12 @@ async function convertirHeicABlob(file) {
     try {
       return await convertirConHeic2Any(file);
     } catch {
-      throw errPrincipal;
+      // heic-to a veces rechaza sin motivo (p. ej. si el navegador bloquea su
+      // worker): se normaliza para que la pantalla muestre un aviso concreto
+      // en lugar de un error vacío.
+      throw errPrincipal instanceof Error
+        ? errPrincipal
+        : new Error('el convertidor HEIC no pudo leer la foto');
     }
   }
 }
@@ -277,9 +290,17 @@ async function procesarPorCanvas(file, heic = false) {
 
   if (heic) {
     try {
-      fuente = await decodificarNativo(file, grande);
+      // Poco tiempo en createImageBitmap: en celulares con HEIC puede quedarse
+      // colgado para siempre y eso retrasaba toda la subida.
+      fuente = await decodificarNativo(file, grande, TIEMPO_DECODE_HEIC_MS);
     } catch {
-      const jpegBlob = await convertirHeicABlob(file);
+      // El convertidor corre con tiempo máximo: si el decodificador WASM se
+      // cuelga, el operario recibe el aviso en lugar de una espera eterna.
+      const jpegBlob = await conLimite(
+        convertirHeicABlob(file),
+        TIEMPO_CONVERSION_HEIC_MS,
+        new ErrorFoto(MENSAJE_FOTO_HEIC_TARDIA),
+      );
       fuente = await decodificarNativo(jpegBlob, jpegBlob.size > UMBRAL_JPEG_DIRECTO);
     }
   } else {
